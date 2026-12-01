@@ -14,4 +14,4 @@ RUN pnpm --filter viewer build
 FROM nginx:1.29-alpine
 COPY apps/viewer/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /repo/apps/viewer/dist /usr/share/nginx/html
-EXPOSE 80
+EXPOSE 443

@@ -23,7 +23,8 @@ Requirements: Docker with Compose v2.23 or newer.
 
 ```bash
 git clone <this repo> && cd PathoDICOM
-cp .env.example .env        # then change S3_SECRET_KEY and set up the login (below)
+cp .env.example .env        # then change both S3 secrets and set up the login (below)
+./scripts/make-dev-cert.sh  # self-signed HTTPS certificate for localhost
 docker compose up --build
 ```
 
@@ -31,7 +32,8 @@ Login: the viewer has one account, set in `.env`. Fill in `AUTH_PASSWORD_HASH` w
 `docker compose run --rm --no-deps tile-server python -m app.auth` (asks for the password) and
 `SESSION_SECRET` with `openssl rand -hex 32`. The tile server refuses to start without them.
 
-Open **http://localhost:3000** and log in. On first start the `seed` job downloads two small test slides
+Open **https://localhost:3000** and log in. The browser warns once about the self-signed
+certificate; accept it for localhost (or create a trusted one with `mkcert localhost`). On first start the `seed` job downloads two small test slides
 (about 150 MB) from the [OpenSlide test data](https://openslide.cs.cmu.edu/download/openslide-testdata/DICOM/)
 into the bucket. Later starts skip slides that are already there.
 
@@ -110,7 +112,8 @@ cd services/tile-server
 python -m venv .venv && .venv/bin/pip install -e ".[dev]"
 set -a && . ../../.env && set +a            # S3 keys from .env (no defaults in code)
 .venv/bin/python -m app.seed                 # load test slides into the bucket
-.venv/bin/uvicorn app.main:app --reload      # http://localhost:8000
+S3_ACCESS_KEY=$TILE_S3_ACCESS_KEY S3_SECRET_KEY=$TILE_S3_SECRET_KEY \
+  .venv/bin/uvicorn app.main:app --reload    # http://localhost:8000, with the restricted key
 
 # viewer (second terminal, repo root)
 pnpm install

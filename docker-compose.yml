@@ -1,15 +1,17 @@
-# One-command setup:  docker compose up --build   →  http://localhost:3000
+# Setup:  cp .env.example .env (fill it in), ./scripts/make-dev-cert.sh,
+#         docker compose up --build   →  https://localhost:3000
 #
 #   seaweedfs    S3-compatible object storage (holds the DICOM files and annotations)
 #   seed         one-off job: downloads OpenSlide DICOM test slides into the bucket
 #   tile-server  FastAPI + wsidicom, reads slides straight from S3 and serves tiles
 #   viewer       React + OpenLayers app behind nginx (proxies /api to the tile server)
 
+# Two S3 identities (least privilege), both defined in the s3-identities config below:
+#   S3_ACCESS_KEY / S3_SECRET_KEY            admin: only the one-off seed job uses it
+#   TILE_S3_ACCESS_KEY / TILE_S3_SECRET_KEY  tile server: read slides, write annotations only
+# No default credentials: copy .env.example to .env and set your own.
 x-s3-env: &s3-env
   S3_ENDPOINT: http://seaweedfs:8333
-  # No default credentials: copy .env.example to .env and set your own
-  S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY in .env}
-  S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in .env}
   S3_BUCKET: ${S3_BUCKET:-wsi}
 
 services:
@@ -33,6 +35,8 @@ services:
     command: ["python", "-m", "app.seed"]
     environment:
       <<: *s3-env
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY in .env}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in .env}
       SEED_SLIDES: ${SEED_SLIDES:-Leica-4,JP2K-33003-1-v2}
     depends_on:
       - seaweedfs
@@ -42,12 +46,14 @@ services:
     build: ./services/tile-server
     environment:
       <<: *s3-env
-      CORS_ORIGINS: http://localhost:${VIEWER_PORT:-3000}
+      S3_ACCESS_KEY: ${TILE_S3_ACCESS_KEY:?set TILE_S3_ACCESS_KEY in .env}
+      S3_SECRET_KEY: ${TILE_S3_SECRET_KEY:?set TILE_S3_SECRET_KEY in .env}
+      CORS_ORIGINS: https://localhost:${VIEWER_PORT:-3000}
       # login; the tile server refuses to start if the hash or secret is missing
       AUTH_USERNAME: ${AUTH_USERNAME:-admin}
       AUTH_PASSWORD_HASH: ${AUTH_PASSWORD_HASH:-}
       SESSION_SECRET: ${SESSION_SECRET:-}
-      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}   # nginx serves HTTPS, so the cookie never travels in clear text
     depends_on:
       seed:
         condition: service_completed_successfully
@@ -64,7 +70,9 @@ services:
       dockerfile: apps/viewer/Dockerfile
     ports:
       # localhost only: no login yet, so do not expose the viewer to the network
-      - "127.0.0.1:${VIEWER_PORT:-3000}:80"
+      - "127.0.0.1:${VIEWER_PORT:-3000}:443"   # HTTPS: https://localhost:3000
+    volumes:
+      - ./certs:/etc/nginx/certs:ro   # create with scripts/make-dev-cert.sh
     depends_on:
       tile-server:
         condition: service_healthy
@@ -81,6 +89,17 @@ configs:
               { "accessKey": "${S3_ACCESS_KEY:?}", "secretKey": "${S3_SECRET_KEY:?}" }
             ],
             "actions": ["Admin", "Read", "List", "Tagging", "Write"]
+          },
+          {
+            "name": "tile-server",
+            "credentials": [
+              { "accessKey": "${TILE_S3_ACCESS_KEY:?}", "secretKey": "${TILE_S3_SECRET_KEY:?}" }
+            ],
+            "actions": [
+              "Read:${S3_BUCKET:-wsi}",
+              "List:${S3_BUCKET:-wsi}",
+              "Write:${S3_BUCKET:-wsi}/annotations/*"
+            ]
           }
         ]
       }
