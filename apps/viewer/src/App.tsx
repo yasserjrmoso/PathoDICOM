@@ -6,6 +6,9 @@ import { SlideList } from "./components/SlideList";
 import { SlideViewer, type SlideViewerHandle, type ToolMode } from "./components/SlideViewer";
 import { TOOLS, Toolbar } from "./components/Toolbar";
 import { useAnnotationSync } from "./useAnnotationSync";
+import { fromGeoJSON } from "./viewer/annotations";
+
+const TISSUE_SOURCE = "tissue-detector-otsu"; // same name as on the server
 
 /** The open slide is kept in the URL (#slide=<id>) so views can be shared and reloaded. */
 function slideFromHash(): string | null {
@@ -30,6 +33,7 @@ export default function App({ username, onLogout }: Props) {
   const [mode, setMode] = useState<ToolMode>("pan");
   // on by default: true colours; switch off to compare with the raw scanner colours
   const [icc, setIcc] = useState(true);
+  const [detecting, setDetecting] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const viewerRef = useRef<SlideViewerHandle>(null);
   const { source, status, loadError } = useAnnotationSync(slideId);
@@ -97,6 +101,23 @@ export default function App({ username, onLogout }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [deleteSelected]);
 
+  const detectTissue = useCallback(async () => {
+    if (!slideId) return;
+    setDetecting(true);
+    try {
+      const collection = await api.detectTissue(slideId);
+      // replace the previous run instead of stacking duplicates; human annotations stay
+      for (const feature of source.getFeatures()) {
+        if (feature.get("source") === TISSUE_SOURCE) source.removeFeature(feature);
+      }
+      source.addFeatures(fromGeoJSON(collection)); // autosaved like any other change
+    } catch (err) {
+      window.alert(`Tissue detection failed: ${(err as Error).message}`);
+    } finally {
+      setDetecting(false);
+    }
+  }, [slideId, source]);
+
   const focusFeature = useCallback((id: string) => viewerRef.current?.fitFeature(id), []);
 
   return (
@@ -122,6 +143,8 @@ export default function App({ username, onLogout }: Props) {
           onModeChange={setMode}
           icc={icc}
           onIccChange={setIcc}
+          detecting={detecting}
+          onDetectTissue={detectTissue}
           saveStatus={status}
         />
         {infoError && <p className="error overlay">Could not open slide: {infoError}</p>}

@@ -165,3 +165,10 @@ def test_colour_corrected_tile_is_jpeg(slide_client: TestClient):
     tile = slide_client.get(f"/api/slides/sample/tiles/{top['level']}/0/0.jpg?icc=true")
     assert tile.status_code == 200
     assert Image.open(io.BytesIO(tile.content)).format == "JPEG"
+
+
+def test_tissue_detection_returns_valid_polygons(slide_client: TestClient):
+    collection = slide_client.get("/api/slides/sample/tissue").json()
+    assert collection["features"], "expected at least one tissue region"
+    # what the detector returns must be accepted back as annotations
+    assert slide_client.put("/api/slides/sample/annotations", json=collection).status_code == 200

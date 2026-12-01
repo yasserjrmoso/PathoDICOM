@@ -15,6 +15,8 @@ zooming, panning, an overview map, and annotations.
 - **Navigation:** mouse-wheel and slider zoom, drag to pan, overview map, fit-to-slide, full screen, a scale bar in µm/mm and the cursor position in slide pixels.
 - **Annotations:** point, line (ruler), rectangle and polygon tools; select, edit vertices, label and delete; length and area measurements; autosaved to S3 as GeoJSON.
 - **Colour correction:** tiles are converted from the scanner's embedded ICC profile to sRGB; toggle it (`C`) to compare with the raw colours.
+- **Tissue detection:** one click outlines the tissue (Otsu threshold on the thumbnail); results are
+  saved as annotations marked `source: tissue-detector-otsu` and drawn in green, so they can be reviewed and edited.
 - **Slide metadata:** size, resolution, pyramid levels, scanner, and the embedded ICC colour profile.
 - **Shareable state:** the open slide is in the URL (`#slide=<id>`).
 
@@ -79,6 +81,7 @@ SeaweedFS (S3 API) ── s3://wsi/slides/<slide>/*.dcm
 | `GET /api/slides/{id}` | Size, pyramid levels, resolution (µm/px), scanner, ICC profile |
 | `GET /api/slides/{id}/thumbnail?size=512` | Thumbnail JPEG |
 | `GET /api/slides/{id}/tiles/{level}/{x}/{y}.jpg` | One tile (`?icc=true`: colour-corrected to sRGB) |
+| `GET /api/slides/{id}/tissue` | Detected tissue regions (GeoJSON, not saved) |
 | `GET` / `PUT /api/slides/{id}/annotations` | GeoJSON FeatureCollection |
 
 Interactive docs are at `/docs` on the tile server (http://localhost:8000/docs during development).
@@ -104,6 +107,13 @@ Interactive docs are at `/docs` on the tile server (http://localhost:8000/docs d
   server converts each tile with Pillow's `ImageCms` (LittleCMS). Building the transform takes tens
   of ms, so it is cached per profile; applying it costs about 1–2 ms per tile. The flag is part of
   the URL, so the browser cache never mixes corrected and raw tiles.
+- **Tissue detection without a model.** Stained tissue is colourful and glass is not, so the
+  thumbnail's saturation channel is thresholded with Otsu, cleaned up with morphology and turned
+  into polygons, the same classical approach as PathoPatcher (TIO-IKIM) and CLAM. The threshold
+  is capped (`MAX_THRESHOLD`) because on strongly stained slides Otsu would otherwise split dark
+  from pale tissue instead of tissue from glass. Takes well under a second, so it runs in the
+  request. Limits: polygons have no holes (a vessel lumen is included), and pen marks would be
+  detected as tissue. A model such as GrandQC would handle those.
 - **Tiles re-encoded as JPEG.** JPEG 2000 can't be shown by browsers, so tiles are decoded and
   re-encoded. Already-JPEG tiles could be passed through untouched (see the roadmap).
 
@@ -161,6 +171,7 @@ apps/viewer/                 React + OpenLayers frontend
   src/useAnnotationSync.ts     load and autosave annotations
 services/tile-server/        FastAPI tile server
   app/main.py                  routes
+  app/tissue.py                tissue detection (Otsu)
   app/slides.py                wsidicom: slide cache, tiles, metadata, ICC profile
   app/storage.py               S3 access (fsspec)
   app/seed.py                  downloads test slides into the bucket
@@ -174,8 +185,8 @@ docker-compose.yml           seaweedfs + seed + tile-server + viewer
   the toggle needs no new requests. Also colour-correct the overview thumbnail.
 - **Performance:** pass already-JPEG tiles through without re-encoding; add a tile cache (Redis or CDN).
 - **Annotations:** move to PostgreSQL (with history and users), add freehand drawing and import/export.
-- **AI:** tissue detection and nuclei segmentation (e.g. StarDist) as reviewable annotations, running
-  in a separate worker so inference never slows down tile serving.
+- **AI:** nuclei segmentation (e.g. CellViT++ or StarDist) and artefact detection (GrandQC) as
+  reviewable annotations, running in a separate GPU worker so inference never slows down tile serving.
 - **Standards:** DICOMweb (WADO-RS) as a second slide source; authentication and an audit log.
 
 ## Test data

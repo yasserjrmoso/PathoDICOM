@@ -78,6 +78,8 @@ export const api = {
   logout: () => postJson<unknown>("/logout"),
   listSlides: () => request<SlideSummary[]>("/slides"),
   getSlide: (id: string) => request<SlideInfo>(slidePath(id)),
+  /** tissue regions found on the server (Otsu); not saved until added to the annotations */
+  detectTissue: (id: string) => request<AnnotationCollection>(`${slidePath(id)}/tissue`),
   getAnnotations: (id: string) => request<AnnotationCollection>(`${slidePath(id)}/annotations`),
   saveAnnotations: (id: string, collection: AnnotationCollection) =>
     request<AnnotationCollection>(`${slidePath(id)}/annotations`, {

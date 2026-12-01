@@ -9,6 +9,7 @@ Endpoints (all under /api). Everything except health, login and logout needs a s
     GET  /slides/{id}                              pyramid + metadata
     GET  /slides/{id}/thumbnail?size=512           overview image
     GET  /slides/{id}/tiles/{level}/{x}/{y}.jpg    one tile (?icc=true: colour-corrected to sRGB)
+    GET  /slides/{id}/tissue                       detected tissue regions (GeoJSON, not saved)
     GET  /slides/{id}/annotations                  GeoJSON FeatureCollection
     PUT  /slides/{id}/annotations                  replace the collection
 """
@@ -30,6 +31,7 @@ from .annotations import FeatureCollection
 from .config import Settings, get_settings
 from .slides import SlideCache, SlideNotFound, read_thumbnail_jpeg, read_tile_jpeg, slide_info
 from .storage import Storage, is_valid_slide_id
+from .tissue import detect_tissue
 
 # "private": tiles now need a login, so only the user's own browser may cache them,
 # never a shared proxy or CDN
@@ -187,6 +189,12 @@ def get_tile(
     except (WsiDicomNotFoundError, WsiDicomOutOfBoundsError):
         raise HTTPException(404, "Tile not found") from None
     return Response(data, media_type="image/jpeg", headers=TILE_CACHE_HEADERS)
+
+
+@router.get("/slides/{slide_id}/tissue")
+def get_tissue(slide: WsiDicom = Depends(get_slide)) -> dict[str, Any]:
+    """Tissue regions found by Otsu thresholding; the viewer adds them as annotations."""
+    return {"type": "FeatureCollection", "features": detect_tissue(slide)}
 
 
 @router.get("/slides/{slide_id}/annotations")

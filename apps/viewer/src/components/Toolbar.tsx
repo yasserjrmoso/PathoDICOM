@@ -14,6 +14,8 @@ interface Props {
   onModeChange(mode: ToolMode): void;
   icc: boolean;
   onIccChange(icc: boolean): void;
+  detecting: boolean;
+  onDetectTissue(): void;
   saveStatus: "idle" | "saving" | "saved" | "error";
 }
 
@@ -24,7 +26,7 @@ const STATUS_TEXT = {
   error: "Save failed — retrying on next change",
 };
 
-export function Toolbar({ mode, onModeChange, icc, onIccChange, saveStatus }: Props) {
+export function Toolbar({ mode, onModeChange, icc, onIccChange, detecting, onDetectTissue, saveStatus }: Props) {
   return (
     <div className="toolbar" role="toolbar" aria-label="Annotation tools">
       {TOOLS.map((tool) => (
@@ -51,6 +53,17 @@ export function Toolbar({ mode, onModeChange, icc, onIccChange, saveStatus }: Pr
           ◐
         </span>
         <span className="tool-label">ICC colour</span>
+      </button>
+      <button
+        className="tool"
+        onClick={onDetectTissue}
+        disabled={detecting}
+        title="Outline the tissue automatically (Otsu threshold); replaces the previous result"
+      >
+        <span className="tool-icon" aria-hidden>
+          ⬡
+        </span>
+        <span className="tool-label">{detecting ? "Detecting…" : "Detect tissue"}</span>
       </button>
       <span className={`save-status ${saveStatus}`} role="status">
         {STATUS_TEXT[saveStatus]}

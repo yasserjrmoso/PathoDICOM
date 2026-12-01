@@ -99,14 +99,15 @@ function formatArea(um2: number): string {
 
 // -- styles -------------------------------------------------------------------
 const COLOR = "#00e5ff";
+const AI_COLOR = "#39d353"; // anything not drawn by a human, e.g. tissue detection
 const SELECTED = "#ffd400";
 
-function makeStyle(color: string, width: number) {
+function makeStyle(color: string, width: number, fill = "rgba(0, 229, 255, 0.08)") {
   return (feature: Feature<Geometry> | import("ol/render/Feature").default) => {
     const label = (feature.get("label") as string) || "";
     return new Style({
       stroke: new Stroke({ color, width }),
-      fill: new Fill({ color: "rgba(0, 229, 255, 0.08)" }),
+      fill: new Fill({ color: fill }),
       image: new CircleStyle({
         radius: 6,
         fill: new Fill({ color }),
@@ -126,5 +127,10 @@ function makeStyle(color: string, width: number) {
   };
 }
 
-export const annotationStyle = makeStyle(COLOR, 2);
+const humanStyle = makeStyle(COLOR, 2);
+const aiStyle = makeStyle(AI_COLOR, 2, "rgba(57, 211, 83, 0.06)");
+
+/** Human annotations in cyan, machine-made ones in green, so they are easy to tell apart. */
+export const annotationStyle = (feature: Feature<Geometry> | import("ol/render/Feature").default) =>
+  (feature.get("source") && feature.get("source") !== "human" ? aiStyle : humanStyle)(feature);
 export const selectedStyle = makeStyle(SELECTED, 3);
