@@ -58,7 +58,8 @@ services:
       context: .
       dockerfile: apps/viewer/Dockerfile
     ports:
-      - "${VIEWER_PORT:-3000}:80"
+      # localhost only: no login yet, so do not expose the viewer to the network
+      - "127.0.0.1:${VIEWER_PORT:-3000}:80"
     depends_on:
       tile-server:
         condition: service_healthy
