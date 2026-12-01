@@ -77,6 +77,65 @@ def test_annotations_round_trip(client: TestClient, storage: Storage):
     assert client.get("/api/slides/s1/annotations").json() == collection
 
 
+def point_feature(**overrides) -> dict:
+    feature = {
+        "type": "Feature",
+        "id": "a1",
+        "geometry": {"type": "Point", "coordinates": [100, 200]},
+        "properties": {"label": "mitosis", "kind": "point"},
+    }
+    return {**feature, **overrides}
+
+
+@pytest.mark.parametrize(
+    "feature",
+    [
+        {"evil": "<script>alert(1)</script>"},  # not a feature at all
+        point_feature(extra="field"),  # unknown top-level field
+        point_feature(properties={"label": "x", "patientName": "Doe"}),  # unknown property
+        point_feature(properties={"label": "x" * 201}),  # label too long
+        point_feature(geometry={"type": "Circle", "coordinates": [0, 0]}),  # unsupported type
+        point_feature(geometry={"type": "Point", "coordinates": [1, 2, 3]}),  # not [x, y]
+        point_feature(geometry={"type": "LineString", "coordinates": [[0, 0]]}),  # one vertex
+        point_feature(geometry={"type": "Polygon", "coordinates": [[[0, 0], [1, 1], [0, 0]]]}),
+    ],
+)
+def test_invalid_annotations_are_rejected(client: TestClient, storage: Storage, feature: dict):
+    add_fake_slide(storage, "s1")
+    body = {"type": "FeatureCollection", "features": [feature]}
+    assert client.put("/api/slides/s1/annotations", json=body).status_code == 422
+    assert client.get("/api/slides/s1/annotations").json()["features"] == []
+
+
+def test_non_finite_coordinates_are_rejected(client: TestClient, storage: Storage):
+    add_fake_slide(storage, "s1")
+    body = (
+        '{"type":"FeatureCollection","features":[{"type":"Feature",'
+        '"geometry":{"type":"Point","coordinates":[NaN,1]},"properties":{}}]}'
+    )
+    response = client.put(
+        "/api/slides/s1/annotations", content=body, headers={"Content-Type": "application/json"}
+    )
+    assert response.status_code == 422
+
+
+def test_viewer_shapes_are_accepted(client: TestClient, storage: Storage):
+    add_fake_slide(storage, "s1")
+    square = [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]
+    body = {
+        "type": "FeatureCollection",
+        "features": [
+            point_feature(),
+            point_feature(
+                id="l1", geometry={"type": "LineString", "coordinates": [[0, 0], [5, 5]]}
+            ),
+            point_feature(id="r1", geometry={"type": "Polygon", "coordinates": [square]}),
+        ],
+    }
+    assert client.put("/api/slides/s1/annotations", json=body).status_code == 200
+    assert client.get("/api/slides/s1/annotations").json() == body
+
+
 def test_annotations_for_unknown_slide_cannot_be_saved(client: TestClient):
     body = {"type": "FeatureCollection", "features": []}
     assert client.put("/api/slides/nope/annotations", json=body).status_code == 404
