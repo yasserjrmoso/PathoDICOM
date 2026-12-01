@@ -7,8 +7,9 @@
 
 x-s3-env: &s3-env
   S3_ENDPOINT: http://seaweedfs:8333
-  S3_ACCESS_KEY: ${S3_ACCESS_KEY:-pathodicom}
-  S3_SECRET_KEY: ${S3_SECRET_KEY:-pathodicom-secret}
+  # No default credentials: copy .env.example to .env and set your own
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY in .env}
+  S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in .env}
   S3_BUCKET: ${S3_BUCKET:-wsi}
 
 services:
@@ -23,7 +24,8 @@ services:
     volumes:
       - seaweedfs-data:/data
     ports:
-      - "${S3_PORT:-8333}:8333" # S3 API, e.g. for aws-cli / rclone from the host
+      # localhost only: reachable from this machine (local dev, aws-cli), not from the network
+      - "127.0.0.1:${S3_PORT:-8333}:8333"
     restart: unless-stopped
 
   seed:
@@ -70,7 +72,7 @@ configs:
           {
             "name": "pathodicom",
             "credentials": [
-              { "accessKey": "${S3_ACCESS_KEY:-pathodicom}", "secretKey": "${S3_SECRET_KEY:-pathodicom-secret}" }
+              { "accessKey": "${S3_ACCESS_KEY:?}", "secretKey": "${S3_SECRET_KEY:?}" }
             ],
             "actions": ["Admin", "Read", "List", "Tagging", "Write"]
           }

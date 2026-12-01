@@ -23,6 +23,7 @@ Requirements: Docker with Compose v2.23 or newer.
 
 ```bash
 git clone <this repo> && cd PathoDICOM
+cp .env.example .env        # then change S3_SECRET_KEY
 docker compose up --build
 ```
 
@@ -103,6 +104,7 @@ is to start only the storage container: `docker compose up seaweedfs`.
 # tile server
 cd services/tile-server
 python -m venv .venv && .venv/bin/pip install -e ".[dev]"
+set -a && . ../../.env && set +a            # S3 keys from .env (no defaults in code)
 .venv/bin/python -m app.seed                 # load test slides into the bucket
 .venv/bin/uvicorn app.main:app --reload      # http://localhost:8000
 

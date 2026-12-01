@@ -13,10 +13,8 @@ class Settings:
     s3_endpoint: str = field(
         default_factory=lambda: os.getenv("S3_ENDPOINT", "http://localhost:8333")
     )
-    s3_access_key: str = field(default_factory=lambda: os.getenv("S3_ACCESS_KEY", "pathodicom"))
-    s3_secret_key: str = field(
-        default_factory=lambda: os.getenv("S3_SECRET_KEY", "pathodicom-secret")
-    )
+    s3_access_key: str = field(default_factory=lambda: os.getenv("S3_ACCESS_KEY", ""))
+    s3_secret_key: str = field(default_factory=lambda: os.getenv("S3_SECRET_KEY", ""))
     s3_region: str = field(default_factory=lambda: os.getenv("S3_REGION", "us-east-1"))
     bucket: str = field(default_factory=lambda: os.getenv("S3_BUCKET", "wsi"))
     slides_prefix: str = field(default_factory=lambda: os.getenv("SLIDES_PREFIX", "slides"))
