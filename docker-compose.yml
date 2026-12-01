@@ -16,7 +16,9 @@ x-s3-env: &s3-env
 
 services:
   seaweedfs:
-    image: chrislusf/seaweedfs:latest
+    # pinned: the least-privilege rules in s3-identities were tested on 4.56;
+    # a moving "latest" could change how they are read. Dependabot proposes upgrades.
+    image: chrislusf/seaweedfs:4.56
     command: >
       server -dir=/data -ip=seaweedfs -ip.bind=0.0.0.0
       -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json

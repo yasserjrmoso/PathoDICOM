@@ -13,3 +13,4 @@ __pycache__/
 /task.md
 *.pdf
 certs/
+*.egg-info/

@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [master]
   pull_request:
 
 jobs:
@@ -17,7 +17,10 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
+      - run: python -m pip install --upgrade pip
       - run: pip install -e ".[dev]"
+      # known vulnerabilities in installed packages (the editable app itself is skipped)
+      - run: pip-audit --skip-editable
       - run: ruff check .
       - run: ruff format --check .
       # tile tests run against a real slide when one is available
@@ -40,6 +43,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
         env:
           COREPACK_ENABLE_DOWNLOAD_PROMPT: 0
+      - run: pnpm audit --prod
       - run: pnpm lint
       - run: pnpm build
 
