@@ -372,3 +372,91 @@ h2 {
   border: 1px solid var(--danger);
   border-radius: 4px;
 }
+
+/* -- login --------------------------------------------------------------------- */
+.user {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  color: var(--muted);
+}
+
+.user button {
+  padding: 4px 10px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.user button:hover {
+  border-color: var(--muted);
+}
+
+.login {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 16px;
+}
+
+.login-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(360px, 100%);
+  padding: 28px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.login-card h1 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  font-size: 20px;
+}
+
+.login-card h1 img {
+  width: 26px;
+}
+
+.login-card p {
+  margin: 0;
+}
+
+.login-card label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.login-card input {
+  padding: 8px 10px;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.login-card input:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.primary {
+  padding: 9px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--accent);
+  border: 0;
+  border-radius: 4px;
+}
+
+.primary:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}

@@ -6,31 +6,17 @@ Tile/info tests need a real slide: set SAMPLE_SLIDE_DIR to a folder of DICOM fil
 
 import io
 import os
-import uuid
 from pathlib import Path
 
-import fsspec
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from app.config import Settings
-from app.main import create_app
 from app.storage import Storage
 
+from .conftest import logged_in_client
+
 SAMPLE_SLIDE_DIR = os.getenv("SAMPLE_SLIDE_DIR")
-
-
-@pytest.fixture
-def storage() -> Storage:
-    fs = fsspec.filesystem("memory")
-    root = f"/test-{uuid.uuid4().hex}"
-    return Storage(fs, root, Settings(), "memory")
-
-
-@pytest.fixture
-def client(storage: Storage) -> TestClient:
-    return TestClient(create_app(Settings(), storage))
 
 
 def add_fake_slide(storage: Storage, slide_id: str) -> None:
@@ -148,7 +134,7 @@ def slide_client(storage: Storage) -> TestClient:
         pytest.skip("SAMPLE_SLIDE_DIR not set")
     for path in Path(SAMPLE_SLIDE_DIR).rglob("*.dcm"):
         storage.fs.pipe(f"{storage.root}/slides/sample/{path.name}", path.read_bytes())
-    return TestClient(create_app(Settings(), storage))
+    return logged_in_client(storage)
 
 
 def test_slide_info(slide_client: TestClient):

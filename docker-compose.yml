@@ -43,6 +43,11 @@ services:
     environment:
       <<: *s3-env
       CORS_ORIGINS: http://localhost:${VIEWER_PORT:-3000}
+      # login; the tile server refuses to start if the hash or secret is missing
+      AUTH_USERNAME: ${AUTH_USERNAME:-admin}
+      AUTH_PASSWORD_HASH: ${AUTH_PASSWORD_HASH:-}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
     depends_on:
       seed:
         condition: service_completed_successfully

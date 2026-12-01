@@ -1,7 +1,10 @@
 """PathoDICOM tile server.
 
-Endpoints (all under /api):
+Endpoints (all under /api). Everything except health, login and logout needs a session:
     GET  /health
+    POST /login                                    {username, password} -> session cookie
+    POST /logout
+    GET  /me                                       the logged-in user
     GET  /slides                                   list of slide ids in the bucket
     GET  /slides/{id}                              pyramid + metadata
     GET  /slides/{id}/thumbnail?size=512           overview image
@@ -10,6 +13,7 @@ Endpoints (all under /api):
     PUT  /slides/{id}/annotations                  replace the collection
 """
 
+import hmac
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -17,15 +21,19 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, 
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 from wsidicom import WsiDicom
 from wsidicom.errors import WsiDicomNotFoundError, WsiDicomOutOfBoundsError
 
+from . import auth
 from .annotations import FeatureCollection
 from .config import Settings, get_settings
 from .slides import SlideCache, SlideNotFound, read_thumbnail_jpeg, read_tile_jpeg, slide_info
 from .storage import Storage, is_valid_slide_id
 
-TILE_CACHE_HEADERS = {"Cache-Control": "public, max-age=86400, immutable"}
+# "private": tiles now need a login, so only the user's own browser may cache them,
+# never a shared proxy or CDN
+TILE_CACHE_HEADERS = {"Cache-Control": "private, max-age=86400, immutable"}
 
 
 def create_app(settings: Settings | None = None, storage: Storage | None = None) -> FastAPI:
@@ -35,6 +43,12 @@ def create_app(settings: Settings | None = None, storage: Storage | None = None)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
+        # refuse to start without a usable login setup instead of running unprotected
+        if len(settings.session_secret) < auth.MIN_SECRET_LENGTH or not settings.auth_password_hash:
+            raise RuntimeError(
+                "Set AUTH_PASSWORD_HASH and SESSION_SECRET (32+ characters) in .env; "
+                "see .env.example"
+            )
         yield
         cache.close_all()
 
@@ -49,7 +63,8 @@ def create_app(settings: Settings | None = None, storage: Storage | None = None)
         allow_headers=["*"],
     )
     app.add_exception_handler(RequestValidationError, validation_error)
-    app.include_router(router, prefix="/api")
+    app.include_router(public_router, prefix="/api")
+    app.include_router(router, prefix="/api", dependencies=[Depends(require_user)])
     return app
 
 
@@ -63,10 +78,20 @@ async def validation_error(_: Request, exc: RequestValidationError) -> JSONRespo
     return JSONResponse({"detail": errors}, status_code=422)
 
 
-router = APIRouter()
+public_router = APIRouter()  # no login needed
+router = APIRouter()  # every route here requires a valid session (see create_app)
 
 
 # -- dependencies --------------------------------------------------------------
+def require_user(request: Request) -> str:
+    token = request.cookies.get(auth.COOKIE_NAME)
+    secret = request.app.state.settings.session_secret
+    username = auth.read_token(token, secret) if token else None
+    if username is None:
+        raise HTTPException(401, "Not logged in")
+    return username
+
+
 def get_storage(request: Request) -> Storage:
     return request.app.state.storage
 
@@ -85,9 +110,45 @@ def get_slide(request: Request, slide_id: str = Depends(valid_slide_id)) -> WsiD
 
 
 # -- routes --------------------------------------------------------------------
-@router.get("/health")
+class LoginBody(BaseModel):
+    username: str = Field(max_length=100)
+    password: str = Field(max_length=200)
+
+
+@public_router.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@public_router.post("/login")
+def login(body: LoginBody, request: Request, response: Response) -> dict[str, str]:
+    settings = request.app.state.settings
+    # always hash the password, even for a wrong username, so timing doesn't reveal which was wrong
+    password_ok = auth.verify_password(body.password, settings.auth_password_hash)
+    username_ok = hmac.compare_digest(body.username, settings.auth_username)
+    if not (password_ok and username_ok) or len(settings.session_secret) < auth.MIN_SECRET_LENGTH:
+        raise HTTPException(401, "Wrong username or password")
+    response.set_cookie(
+        auth.COOKIE_NAME,
+        auth.create_token(body.username, settings.session_secret),
+        max_age=auth.SESSION_SECONDS,
+        path="/api",
+        httponly=True,  # JavaScript can't read it, so an XSS bug can't steal the session
+        samesite="strict",  # not sent from other sites' pages, which blocks CSRF
+        secure=settings.cookie_secure,  # HTTPS only; turn on once TLS is in place
+    )
+    return {"username": body.username}
+
+
+@public_router.post("/logout")
+def logout(response: Response) -> dict[str, str]:
+    response.delete_cookie(auth.COOKIE_NAME, path="/api")
+    return {"status": "logged out"}
+
+
+@router.get("/me")
+def me(username: str = Depends(require_user)) -> dict[str, str]:
+    return {"username": username}
 
 
 @router.get("/slides")

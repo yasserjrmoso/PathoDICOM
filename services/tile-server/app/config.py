@@ -24,6 +24,13 @@ class Settings:
     cors_origins: list[str] = field(
         default_factory=lambda: _list(os.getenv("CORS_ORIGINS", "http://localhost:5173"))
     )
+    # login (see app/auth.py); empty values mean nobody can log in
+    auth_username: str = field(default_factory=lambda: os.getenv("AUTH_USERNAME", "admin"))
+    auth_password_hash: str = field(default_factory=lambda: os.getenv("AUTH_PASSWORD_HASH", ""))
+    session_secret: str = field(default_factory=lambda: os.getenv("SESSION_SECRET", ""))
+    cookie_secure: bool = field(
+        default_factory=lambda: os.getenv("COOKIE_SECURE", "false").lower() == "true"
+    )
     slide_cache_size: int = field(default_factory=lambda: int(os.getenv("SLIDE_CACHE_SIZE", "8")))
     jpeg_quality: int = field(default_factory=lambda: int(os.getenv("JPEG_QUALITY", "90")))
 

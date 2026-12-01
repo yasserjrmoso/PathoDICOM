@@ -12,7 +12,12 @@ function slideFromHash(): string | null {
   return new URLSearchParams(window.location.hash.slice(1)).get("slide");
 }
 
-export default function App() {
+interface Props {
+  username: string;
+  onLogout(): void;
+}
+
+export default function App({ username, onLogout }: Props) {
   const [slides, setSlides] = useState<SlideSummary[] | null>(null);
   const [slidesError, setSlidesError] = useState<string | null>(null);
   const [slideId, setSlideId] = useState<string | null>(slideFromHash);
@@ -97,6 +102,12 @@ export default function App() {
           <img src="/favicon.svg" alt="" /> PathoDICOM
         </h1>
         <span className="disclaimer">For research and teaching use only — not for diagnostic use</span>
+        <span className="user">
+          {username}
+          <button type="button" onClick={onLogout}>
+            Log out
+          </button>
+        </span>
       </header>
 
       <SlideList slides={slides} error={slidesError} selectedId={slideId} onSelect={openSlide} />

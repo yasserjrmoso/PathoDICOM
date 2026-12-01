@@ -23,11 +23,15 @@ Requirements: Docker with Compose v2.23 or newer.
 
 ```bash
 git clone <this repo> && cd PathoDICOM
-cp .env.example .env        # then change S3_SECRET_KEY
+cp .env.example .env        # then change S3_SECRET_KEY and set up the login (below)
 docker compose up --build
 ```
 
-Open **http://localhost:3000**. On first start the `seed` job downloads two small test slides
+Login: the viewer has one account, set in `.env`. Fill in `AUTH_PASSWORD_HASH` with the output of
+`docker compose run --rm --no-deps tile-server python -m app.auth` (asks for the password) and
+`SESSION_SECRET` with `openssl rand -hex 32`. The tile server refuses to start without them.
+
+Open **http://localhost:3000** and log in. On first start the `seed` job downloads two small test slides
 (about 150 MB) from the [OpenSlide test data](https://openslide.cs.cmu.edu/download/openslide-testdata/DICOM/)
 into the bucket. Later starts skip slides that are already there.
 

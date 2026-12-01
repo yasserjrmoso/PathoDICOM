@@ -44,8 +44,12 @@ export interface GeoJSONFeature {
 
 const BASE = "/api";
 
+/** Fired on any 401, e.g. when the session expires; the app then shows the login page. */
+export const UNAUTHORIZED_EVENT = "pathodicom:unauthorized";
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${BASE}${path}`, init);
+  if (response.status === 401) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
   if (!response.ok) {
     let detail = response.statusText;
     try {
@@ -60,7 +64,18 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 const slidePath = (id: string) => `/slides/${encodeURIComponent(id)}`;
 
+const postJson = <T>(path: string, body?: unknown) =>
+  request<T>(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
 export const api = {
+  me: () => request<{ username: string }>("/me"),
+  login: (username: string, password: string) =>
+    postJson<{ username: string }>("/login", { username, password }),
+  logout: () => postJson<unknown>("/logout"),
   listSlides: () => request<SlideSummary[]>("/slides"),
   getSlide: (id: string) => request<SlideInfo>(slidePath(id)),
   getAnnotations: (id: string) => request<AnnotationCollection>(`${slidePath(id)}/annotations`),
