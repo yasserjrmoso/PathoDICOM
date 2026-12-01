@@ -12,6 +12,8 @@ export const TOOLS: { mode: ToolMode; label: string; icon: string; key: string }
 interface Props {
   mode: ToolMode;
   onModeChange(mode: ToolMode): void;
+  icc: boolean;
+  onIccChange(icc: boolean): void;
   saveStatus: "idle" | "saving" | "saved" | "error";
 }
 
@@ -22,7 +24,7 @@ const STATUS_TEXT = {
   error: "Save failed — retrying on next change",
 };
 
-export function Toolbar({ mode, onModeChange, saveStatus }: Props) {
+export function Toolbar({ mode, onModeChange, icc, onIccChange, saveStatus }: Props) {
   return (
     <div className="toolbar" role="toolbar" aria-label="Annotation tools">
       {TOOLS.map((tool) => (
@@ -39,6 +41,17 @@ export function Toolbar({ mode, onModeChange, saveStatus }: Props) {
           <span className="tool-label">{tool.label}</span>
         </button>
       ))}
+      <button
+        className={icc ? "tool active" : "tool"}
+        onClick={() => onIccChange(!icc)}
+        title="Colour correction with the slide's ICC profile (C)"
+        aria-pressed={icc}
+      >
+        <span className="tool-icon" aria-hidden>
+          ◐
+        </span>
+        <span className="tool-label">ICC colour</span>
+      </button>
       <span className={`save-status ${saveStatus}`} role="status">
         {STATUS_TEXT[saveStatus]}
       </span>

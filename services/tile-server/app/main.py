@@ -8,7 +8,7 @@ Endpoints (all under /api). Everything except health, login and logout needs a s
     GET  /slides                                   list of slide ids in the bucket
     GET  /slides/{id}                              pyramid + metadata
     GET  /slides/{id}/thumbnail?size=512           overview image
-    GET  /slides/{id}/tiles/{level}/{x}/{y}.jpg    one tile
+    GET  /slides/{id}/tiles/{level}/{x}/{y}.jpg    one tile (?icc=true: colour-corrected to sRGB)
     GET  /slides/{id}/annotations                  GeoJSON FeatureCollection
     PUT  /slides/{id}/annotations                  replace the collection
 """
@@ -178,11 +178,12 @@ def get_tile(
     x: int,
     y: int,
     slide: WsiDicom = Depends(get_slide),
+    icc: bool = False,
 ) -> Response:
     if x < 0 or y < 0:
         raise HTTPException(404, "Tile out of bounds")
     try:
-        data = read_tile_jpeg(slide, level, x, y, request.app.state.settings.jpeg_quality)
+        data = read_tile_jpeg(slide, level, x, y, request.app.state.settings.jpeg_quality, icc)
     except (WsiDicomNotFoundError, WsiDicomOutOfBoundsError):
         raise HTTPException(404, "Tile not found") from None
     return Response(data, media_type="image/jpeg", headers=TILE_CACHE_HEADERS)

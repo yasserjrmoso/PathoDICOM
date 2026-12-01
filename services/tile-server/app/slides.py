@@ -3,6 +3,7 @@
 import io
 import threading
 from collections import OrderedDict
+from functools import lru_cache
 from typing import Any
 
 from PIL import Image, ImageCms
@@ -137,14 +138,38 @@ def encode_image(image: Image.Image, quality: int) -> bytes:
     return buffer.getvalue()
 
 
-def read_tile_jpeg(slide: WsiDicom, level: int, x: int, y: int, quality: int) -> bytes:
-    """Return one tile as JPEG.
+@lru_cache(maxsize=16)
+def _srgb_transform(profile: bytes) -> ImageCms.ImageCmsTransform:
+    """Scanner colour space -> sRGB (what browsers assume for images).
+
+    Building a transform is slow and applying it is fast, so build it once per profile.
+    """
+    scanner = ImageCms.ImageCmsProfile(io.BytesIO(profile))
+    srgb = ImageCms.createProfile("sRGB")
+    return ImageCms.buildTransform(scanner, srgb, "RGB", "RGB")
+
+
+def to_srgb(slide: WsiDicom, image: Image.Image) -> Image.Image:
+    """Apply the slide's ICC profile; slides without one are returned unchanged."""
+    profile = icc_profile_bytes(slide)
+    if not profile:
+        return image
+    return ImageCms.applyTransform(image.convert("RGB"), _srgb_transform(profile))
+
+
+def read_tile_jpeg(
+    slide: WsiDicom, level: int, x: int, y: int, quality: int, icc: bool = False
+) -> bytes:
+    """Return one tile as JPEG, colour-corrected to sRGB when icc is True.
 
     The tile is decoded and re-encoded so every stored format (JPEG, JPEG 2000, ...) reaches
     the browser as JPEG. Edge tiles are cropped to the image boundary by wsidicom.
-    A later optimisation: pass already-JPEG tiles through untouched with read_encoded_tile.
+    A later optimisation: pass already-JPEG tiles through untouched with read_encoded_tile
+    (only possible without colour correction, or with correction moved to the browser).
     """
     image = slide.read_tile(level, (x, y))
+    if icc:
+        image = to_srgb(slide, image)
     return encode_image(image, quality)
 
 

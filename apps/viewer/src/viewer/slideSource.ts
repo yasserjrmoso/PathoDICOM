@@ -29,9 +29,23 @@ export function createProjection(info: SlideInfo): Projection {
   });
 }
 
+// OpenLayers wants resolutions from coarsest to finest
+function sortedLevels(info: SlideInfo) {
+  return [...info.levels].sort((a, b) => b.downsample - a.downsample);
+}
+
+/** Point the slide layer at corrected (icc) or raw tiles. A new key makes OpenLayers reload. */
+export function setColourCorrection(layer: TileLayer<TileImage>, info: SlideInfo, icc: boolean) {
+  const levels = sortedLevels(info);
+  // z indexes our sorted levels; x/y count from the top-left corner
+  layer
+    .getSource()
+    ?.setTileUrlFunction(([z, x, y]) => api.tileUrl(info.id, levels[z].level, x, y, icc), `icc=${icc}`);
+}
+
+/** The tile URLs are set by setColourCorrection, called right after creation. */
 export function createSlideLayer(info: SlideInfo, projection: Projection): TileLayer<TileImage> {
-  // OpenLayers wants resolutions from coarsest to finest
-  const levels = [...info.levels].sort((a, b) => b.downsample - a.downsample);
+  const levels = sortedLevels(info);
 
   const tileGrid = new TileGrid({
     extent: slideExtent(info),
@@ -43,8 +57,6 @@ export function createSlideLayer(info: SlideInfo, projection: Projection): TileL
   const source = new TileImage({
     projection,
     tileGrid,
-    // z indexes our sorted levels; x/y count from the top-left corner
-    tileUrlFunction: ([z, x, y]) => api.tileUrl(info.id, levels[z].level, x, y),
     transition: 150,
     interpolate: true,
   });

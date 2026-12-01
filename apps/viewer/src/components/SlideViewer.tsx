@@ -15,7 +15,9 @@ import type Geometry from "ol/geom/Geometry";
 import Draw, { createBox } from "ol/interaction/Draw";
 import Modify from "ol/interaction/Modify";
 import Select from "ol/interaction/Select";
+import type TileLayer from "ol/layer/Tile";
 import VectorLayer from "ol/layer/Vector";
+import type TileImage from "ol/source/TileImage";
 import type VectorSource from "ol/source/Vector";
 import "ol/ol.css";
 import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
@@ -26,6 +28,7 @@ import {
   createSlideLayer,
   createThumbnailLayer,
   createView,
+  setColourCorrection,
   slideExtent,
 } from "../viewer/slideSource";
 
@@ -40,6 +43,8 @@ interface Props {
   info: SlideInfo;
   annotations: VectorSource;
   mode: ToolMode;
+  /** show tiles colour-corrected with the slide's ICC profile */
+  icc: boolean;
   selectedId: string | null;
   onSelect(id: string | null): void;
   ref?: Ref<SlideViewerHandle>;
@@ -55,10 +60,11 @@ const DRAW_TYPES = {
 /** Size of the overview map in CSS pixels; keep in sync with styles.css. */
 const OVERVIEW_SIZE = [200, 160] as const;
 
-export function SlideViewer({ info, annotations, mode, selectedId, onSelect, ref }: Props) {
+export function SlideViewer({ info, annotations, mode, icc, selectedId, onSelect, ref }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<Map | null>(null);
   const vectorLayerRef = useRef<VectorLayer | null>(null);
+  const slideLayerRef = useRef<TileLayer<TileImage> | null>(null);
   const selectedRef = useRef<string | null>(selectedId);
   const onSelectRef = useRef(onSelect);
 
@@ -93,9 +99,10 @@ export function SlideViewer({ info, annotations, mode, selectedId, onSelect, ref
       extent: slideExtent(info),
       smoothExtentConstraint: false,
     });
+    const slideLayer = createSlideLayer(info, projection);
     const map = new Map({
       target: containerRef.current!,
-      layers: [createSlideLayer(info, projection), vectorLayer],
+      layers: [slideLayer, vectorLayer],
       view: createView(info, projection),
       controls: defaultControls({ attribution: false }).extend([
         new ZoomSlider(),
@@ -121,13 +128,20 @@ export function SlideViewer({ info, annotations, mode, selectedId, onSelect, ref
 
     mapRef.current = map;
     vectorLayerRef.current = vectorLayer;
+    slideLayerRef.current = slideLayer;
     return () => {
       map.setTarget(undefined);
       map.dispose();
       mapRef.current = null;
       vectorLayerRef.current = null;
+      slideLayerRef.current = null;
     };
   }, [info, annotations]);
+
+  // -- tile URLs: raw or colour-corrected; also runs right after a new map is made --
+  useEffect(() => {
+    if (slideLayerRef.current) setColourCorrection(slideLayerRef.current, info, icc);
+  }, [info, annotations, icc]);
 
   // -- re-style when the selection changes ------------------------------------
   useEffect(() => {

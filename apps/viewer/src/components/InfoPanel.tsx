@@ -26,7 +26,7 @@ export function InfoPanel({ info }: { info: SlideInfo }) {
         <dt>ICC profile</dt>
         <dd>
           {icc.present
-            ? `${icc.description || "embedded"} (${formatBytes(icc.bytes)}), not applied yet`
+            ? `${icc.description || "embedded"} (${formatBytes(icc.bytes)})`
             : "none"}
         </dd>
       </dl>

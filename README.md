@@ -14,6 +14,7 @@ zooming, panning, an overview map, and annotations.
 - **JPEG and JPEG 2000 slides:** every tile reaches the browser as JPEG.
 - **Navigation:** mouse-wheel and slider zoom, drag to pan, overview map, fit-to-slide, full screen, a scale bar in µm/mm and the cursor position in slide pixels.
 - **Annotations:** point, line (ruler), rectangle and polygon tools; select, edit vertices, label and delete; length and area measurements; autosaved to S3 as GeoJSON.
+- **Colour correction:** tiles are converted from the scanner's embedded ICC profile to sRGB; toggle it (`C`) to compare with the raw colours.
 - **Slide metadata:** size, resolution, pyramid levels, scanner, and the embedded ICC colour profile.
 - **Shareable state:** the open slide is in the URL (`#slide=<id>`).
 
@@ -77,7 +78,7 @@ SeaweedFS (S3 API) ── s3://wsi/slides/<slide>/*.dcm
 | `GET /api/slides` | Slide ids found in the bucket |
 | `GET /api/slides/{id}` | Size, pyramid levels, resolution (µm/px), scanner, ICC profile |
 | `GET /api/slides/{id}/thumbnail?size=512` | Thumbnail JPEG |
-| `GET /api/slides/{id}/tiles/{level}/{x}/{y}.jpg` | One tile |
+| `GET /api/slides/{id}/tiles/{level}/{x}/{y}.jpg` | One tile (`?icc=true`: colour-corrected to sRGB) |
 | `GET` / `PUT /api/slides/{id}/annotations` | GeoJSON FeatureCollection |
 
 Interactive docs are at `/docs` on the tile server (http://localhost:8000/docs during development).
@@ -98,6 +99,11 @@ Interactive docs are at `/docs` on the tile server (http://localhost:8000/docs d
 - **SeaweedFS instead of MinIO.** The open-source MinIO project has been archived and its binaries are
   no longer distributed or patched. SeaweedFS is actively maintained and speaks the S3 API. The
   tile server only uses standard S3 calls, so any S3 store works (AWS S3, Ceph RGW, Garage, …).
+- **ICC colour correction on the server.** Each scanner records colour in its own RGB space,
+  described by the ICC profile in the DICOM file; browsers assume sRGB. With `?icc=true` the tile
+  server converts each tile with Pillow's `ImageCms` (LittleCMS). Building the transform takes tens
+  of ms, so it is cached per profile; applying it costs about 1–2 ms per tile. The flag is part of
+  the URL, so the browser cache never mixes corrected and raw tiles.
 - **Tiles re-encoded as JPEG.** JPEG 2000 can't be shown by browsers, so tiles are decoded and
   re-encoded. Already-JPEG tiles could be passed through untouched (see the roadmap).
 
@@ -142,6 +148,7 @@ pnpm lint && pnpm build                                      # from the repo roo
 | `S` | Select / edit |
 | `P` / `L` / `R` / `G` | Point / line / rectangle / polygon |
 | `Delete` | Delete selected annotation |
+| `C` | ICC colour correction on / off |
 | `Esc` | Back to pan, clear selection |
 
 ## Project structure
@@ -162,9 +169,9 @@ docker-compose.yml           seaweedfs + seed + tile-server + viewer
 
 ## Roadmap
 
-- **Colour management:** both default slides embed an ICC profile (shown in the info panel). Next
-  step: convert tiles to sRGB, first on the server (Pillow `ImageCms`), then in the browser with
-  LittleCMS compiled to WebAssembly, with an on/off comparison toggle.
+- **Colour management:** move the ICC → sRGB conversion from the server into the browser (LittleCMS
+  compiled to WebAssembly, or a WebGL lookup table), so tiles can be passed through untouched and
+  the toggle needs no new requests. Also colour-correct the overview thumbnail.
 - **Performance:** pass already-JPEG tiles through without re-encoding; add a tile cache (Redis or CDN).
 - **Annotations:** move to PostgreSQL (with history and users), add freehand drawing and import/export.
 - **AI:** tissue detection and nuclei segmentation (e.g. StarDist) as reviewable annotations, running

@@ -28,6 +28,8 @@ export default function App({ username, onLogout }: Props) {
   const info = loaded?.id === slideId ? (loaded.info ?? null) : null;
   const infoError = loaded?.id === slideId ? (loaded.error ?? null) : null;
   const [mode, setMode] = useState<ToolMode>("pan");
+  // on by default: true colours; switch off to compare with the raw scanner colours
+  const [icc, setIcc] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const viewerRef = useRef<SlideViewerHandle>(null);
   const { source, status, loadError } = useAnnotationSync(slideId);
@@ -84,6 +86,8 @@ export default function App({ username, onLogout }: Props) {
       } else if (event.key === "Escape") {
         setMode("pan");
         setSelectedId(null);
+      } else if (event.key.toLowerCase() === "c") {
+        setIcc((on) => !on);
       } else {
         const tool = TOOLS.find((t) => t.key === event.key.toLowerCase());
         if (tool) setMode(tool.mode);
@@ -113,7 +117,13 @@ export default function App({ username, onLogout }: Props) {
       <SlideList slides={slides} error={slidesError} selectedId={slideId} onSelect={openSlide} />
 
       <main className="viewer-area">
-        <Toolbar mode={mode} onModeChange={setMode} saveStatus={status} />
+        <Toolbar
+          mode={mode}
+          onModeChange={setMode}
+          icc={icc}
+          onIccChange={setIcc}
+          saveStatus={status}
+        />
         {infoError && <p className="error overlay">Could not open slide: {infoError}</p>}
         {!info && !infoError && slideId && <p className="muted overlay">Opening slide…</p>}
         {info && info.id === slideId && (
@@ -122,6 +132,7 @@ export default function App({ username, onLogout }: Props) {
             info={info}
             annotations={source}
             mode={mode}
+            icc={icc}
             selectedId={selectedId}
             onSelect={setSelectedId}
           />

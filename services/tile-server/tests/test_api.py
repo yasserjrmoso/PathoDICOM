@@ -158,3 +158,10 @@ def test_tile_and_thumbnail_are_jpeg(slide_client: TestClient):
 
 def test_tile_out_of_bounds_is_404(slide_client: TestClient):
     assert slide_client.get("/api/slides/sample/tiles/0/99999/99999.jpg").status_code == 404
+
+
+def test_colour_corrected_tile_is_jpeg(slide_client: TestClient):
+    top = slide_client.get("/api/slides/sample").json()["levels"][-1]
+    tile = slide_client.get(f"/api/slides/sample/tiles/{top['level']}/0/0.jpg?icc=true")
+    assert tile.status_code == 200
+    assert Image.open(io.BytesIO(tile.content)).format == "JPEG"

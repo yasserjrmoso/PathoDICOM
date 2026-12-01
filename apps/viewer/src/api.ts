@@ -85,7 +85,7 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(collection),
     }),
-  tileUrl: (id: string, level: number, x: number, y: number) =>
-    `${BASE}${slidePath(id)}/tiles/${level}/${x}/${y}.jpg`,
+  tileUrl: (id: string, level: number, x: number, y: number, icc: boolean) =>
+    `${BASE}${slidePath(id)}/tiles/${level}/${x}/${y}.jpg${icc ? "?icc=true" : ""}`,
   thumbnailUrl: (id: string, size = 512) => `${BASE}${slidePath(id)}/thumbnail?size=${size}`,
 };
