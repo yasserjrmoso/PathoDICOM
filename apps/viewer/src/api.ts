@@ -1,0 +1,76 @@
+// Typed client for the tile server (proxied under /api).
+
+export interface SlideSummary {
+  id: string;
+}
+
+export interface SlideLevel {
+  /** wsidicom pyramid index (log2 of the nominal downsample); used in tile URLs */
+  level: number;
+  width: number;
+  height: number;
+  tile_width: number;
+  tile_height: number;
+  /** actual downsample relative to level 0 */
+  downsample: number;
+  mpp: number | null;
+}
+
+export interface SlideInfo {
+  id: string;
+  width: number;
+  height: number;
+  /** micrometres per pixel at level 0 */
+  mpp: number | null;
+  levels: SlideLevel[];
+  scanner: { manufacturer: string | null; model: string | null };
+  icc_profile: { present: boolean; bytes?: number; description?: string | null };
+  has_label: boolean;
+  has_overview: boolean;
+}
+
+/** GeoJSON in level-0 pixel coordinates (x right, y down). */
+export interface AnnotationCollection {
+  type: "FeatureCollection";
+  features: GeoJSONFeature[];
+}
+
+export interface GeoJSONFeature {
+  type: "Feature";
+  id?: string | number;
+  geometry: { type: string; coordinates: unknown } | null;
+  properties: Record<string, unknown> | null;
+}
+
+const BASE = "/api";
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${BASE}${path}`, init);
+  if (!response.ok) {
+    let detail = response.statusText;
+    try {
+      detail = (await response.json()).detail ?? detail;
+    } catch {
+      // body was not JSON
+    }
+    throw new Error(`${response.status}: ${detail}`);
+  }
+  return response.json() as Promise<T>;
+}
+
+const slidePath = (id: string) => `/slides/${encodeURIComponent(id)}`;
+
+export const api = {
+  listSlides: () => request<SlideSummary[]>("/slides"),
+  getSlide: (id: string) => request<SlideInfo>(slidePath(id)),
+  getAnnotations: (id: string) => request<AnnotationCollection>(`${slidePath(id)}/annotations`),
+  saveAnnotations: (id: string, collection: AnnotationCollection) =>
+    request<AnnotationCollection>(`${slidePath(id)}/annotations`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(collection),
+    }),
+  tileUrl: (id: string, level: number, x: number, y: number) =>
+    `${BASE}${slidePath(id)}/tiles/${level}/${x}/${y}.jpg`,
+  thumbnailUrl: (id: string, size = 512) => `${BASE}${slidePath(id)}/thumbnail?size=${size}`,
+};

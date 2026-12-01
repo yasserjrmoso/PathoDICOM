@@ -1,0 +1,47 @@
+import type { ToolMode } from "./SlideViewer";
+
+export const TOOLS: { mode: ToolMode; label: string; icon: string; key: string }[] = [
+  { mode: "pan", label: "Pan", icon: "✋", key: "v" },
+  { mode: "select", label: "Select / edit", icon: "⬚", key: "s" },
+  { mode: "point", label: "Point", icon: "•", key: "p" },
+  { mode: "line", label: "Line / ruler", icon: "╱", key: "l" },
+  { mode: "rectangle", label: "Rectangle", icon: "▭", key: "r" },
+  { mode: "polygon", label: "Polygon", icon: "⬠", key: "g" },
+];
+
+interface Props {
+  mode: ToolMode;
+  onModeChange(mode: ToolMode): void;
+  saveStatus: "idle" | "saving" | "saved" | "error";
+}
+
+const STATUS_TEXT = {
+  idle: "",
+  saving: "Saving…",
+  saved: "All changes saved",
+  error: "Save failed — retrying on next change",
+};
+
+export function Toolbar({ mode, onModeChange, saveStatus }: Props) {
+  return (
+    <div className="toolbar" role="toolbar" aria-label="Annotation tools">
+      {TOOLS.map((tool) => (
+        <button
+          key={tool.mode}
+          className={tool.mode === mode ? "tool active" : "tool"}
+          onClick={() => onModeChange(tool.mode)}
+          title={`${tool.label} (${tool.key.toUpperCase()})`}
+          aria-pressed={tool.mode === mode}
+        >
+          <span className="tool-icon" aria-hidden>
+            {tool.icon}
+          </span>
+          <span className="tool-label">{tool.label}</span>
+        </button>
+      ))}
+      <span className={`save-status ${saveStatus}`} role="status">
+        {STATUS_TEXT[saveStatus]}
+      </span>
+    </div>
+  );
+}

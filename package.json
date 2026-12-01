@@ -1,0 +1,12 @@
+{
+  "name": "pathodicom",
+  "private": true,
+  "description": "Pathology viewer for DICOM whole-slide images stored in S3-compatible storage",
+  "packageManager": "pnpm@12.23.0",
+  "scripts": {
+    "dev": "pnpm --filter viewer dev",
+    "build": "pnpm --filter viewer build",
+    "lint": "pnpm --filter viewer lint",
+    "typecheck": "pnpm --filter viewer typecheck"
+  }
+}

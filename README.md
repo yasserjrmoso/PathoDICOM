@@ -1,0 +1,168 @@
+# PathoDICOM
+
+A web viewer for **DICOM whole-slide images** (WSIs) stored in **S3-compatible object storage**, with
+zooming, panning, an overview map, and annotations.
+
+![PathoDICOM viewer showing a Leica slide with a labelled annotation](docs/screenshot.png)
+
+> **For research and teaching use only — not for diagnostic use.**
+
+## Features
+
+- **Gigapixel slides in the browser:** tiled pyramid rendering with OpenLayers; only visible tiles are loaded.
+- **S3-native:** the tile server reads DICOM files straight from the bucket with HTTP range requests; nothing is copied to local disk.
+- **JPEG and JPEG 2000 slides:** every tile reaches the browser as JPEG.
+- **Navigation:** mouse-wheel and slider zoom, drag to pan, overview map, fit-to-slide, full screen, a scale bar in µm/mm and the cursor position in slide pixels.
+- **Annotations:** point, line (ruler), rectangle and polygon tools; select, edit vertices, label and delete; length and area measurements; autosaved to S3 as GeoJSON.
+- **Slide metadata:** size, resolution, pyramid levels, scanner, and the embedded ICC colour profile.
+- **Shareable state:** the open slide is in the URL (`#slide=<id>`).
+
+## Quick start
+
+Requirements: Docker with Compose v2.23 or newer.
+
+```bash
+git clone <this repo> && cd PathoDICOM
+docker compose up --build
+```
+
+Open **http://localhost:3000**. On first start the `seed` job downloads two small test slides
+(about 150 MB) from the [OpenSlide test data](https://openslide.cs.cmu.edu/download/openslide-testdata/DICOM/)
+into the bucket. Later starts skip slides that are already there.
+
+More slides:
+
+```bash
+docker compose run --rm seed python -m app.seed --list          # what's available
+docker compose run --rm seed python -m app.seed Hamamatsu-2 3DHISTECH-1
+```
+
+or set `SEED_SLIDES` in `.env` (see [`.env.example`](.env.example)).
+
+## Architecture
+
+```
+Browser ── React + OpenLayers
+   │   view changes → OpenLayers works out the visible tiles
+   │   GET /api/slides/{id}/tiles/{level}/{x}/{y}.jpg
+   ▼
+nginx (viewer container) ── serves the app, proxies /api
+   ▼
+tile-server ── FastAPI + wsidicom
+   │   opens the slide once (DICOM headers + tile offset tables), keeps it in an LRU cache,
+   │   then reads single tiles with byte-range requests
+   ▼
+SeaweedFS (S3 API) ── s3://wsi/slides/<slide>/*.dcm
+                      s3://wsi/annotations/<slide>.geojson
+```
+
+| Part | Technology |
+|---|---|
+| Frontend | TypeScript, React 19, OpenLayers 10, Vite |
+| Tile server | Python 3.12, FastAPI, [wsidicom](https://github.com/imi-bigpicture/wsidicom), s3fs/fsspec, Pillow |
+| Storage | [SeaweedFS](https://github.com/seaweedfs/seaweedfs) (S3-compatible) |
+| Tooling | pnpm workspace, Docker Compose, GitHub Actions, ruff, ESLint |
+
+### API
+
+| Endpoint | Returns |
+|---|---|
+| `GET /api/slides` | Slide ids found in the bucket |
+| `GET /api/slides/{id}` | Size, pyramid levels, resolution (µm/px), scanner, ICC profile |
+| `GET /api/slides/{id}/thumbnail?size=512` | Thumbnail JPEG |
+| `GET /api/slides/{id}/tiles/{level}/{x}/{y}.jpg` | One tile |
+| `GET` / `PUT /api/slides/{id}/annotations` | GeoJSON FeatureCollection |
+
+Interactive docs are at `/docs` on the tile server (http://localhost:8000/docs during development).
+
+## Design decisions
+
+- **Reading DICOM straight from S3.** wsidicom accepts fsspec URLs, so `s3://…` files are opened
+  with range reads. Opening a slide parses headers and offset tables once; the handle is cached
+  (`SLIDE_CACHE_SIZE`), and each tile read after that is a single small range request.
+- **Pyramid to OpenLayers.** One map unit is one level-0 pixel. The slide occupies
+  `[0, -height, width, 0]` with a top-left tile origin. Each DICOM level becomes one tile-grid
+  resolution, set to its actual downsample (not the nominal power of two). Missing levels
+  (e.g. 1×, 4×, 16×) are fine.
+- **Annotation coordinates.** Annotations are stored as GeoJSON in level-0 pixels with **y pointing
+  down**, the convention used by QuPath and Python image tools. The viewer flips y when loading and
+  saving. Each feature records `kind`, `label`, `source` (`human`, or a model name later),
+  `author`, `createdAt` and `updatedAt`, so AI output and human edits can be told apart and audited.
+- **SeaweedFS instead of MinIO.** The open-source MinIO project has been archived and its binaries are
+  no longer distributed or patched. SeaweedFS is actively maintained and speaks the S3 API. The
+  tile server only uses standard S3 calls, so any S3 store works (AWS S3, Ceph RGW, Garage, …).
+- **Tiles re-encoded as JPEG.** JPEG 2000 can't be shown by browsers, so tiles are decoded and
+  re-encoded. Already-JPEG tiles could be passed through untouched (see the roadmap).
+
+## Local development (without Docker)
+
+You need Python 3.11+, Node 24 with corepack (`corepack enable`), and an S3 endpoint. The easiest
+is to start only the storage container: `docker compose up seaweedfs`.
+
+```bash
+# tile server
+cd services/tile-server
+python -m venv .venv && .venv/bin/pip install -e ".[dev]"
+.venv/bin/python -m app.seed                 # load test slides into the bucket
+.venv/bin/uvicorn app.main:app --reload      # http://localhost:8000
+
+# viewer (second terminal, repo root)
+pnpm install
+pnpm dev                                     # http://localhost:5173, /api proxied to :8000
+```
+
+Configuration is through environment variables (`S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`,
+`S3_BUCKET`, `SLIDE_CACHE_SIZE`, `JPEG_QUALITY`, `CORS_ORIGINS`); see
+[`app/config.py`](services/tile-server/app/config.py).
+
+### Checks
+
+```bash
+cd services/tile-server
+.venv/bin/ruff check . && .venv/bin/pytest
+SAMPLE_SLIDE_DIR=/path/to/extracted/slide .venv/bin/pytest   # also run tile tests on a real slide
+
+pnpm lint && pnpm build                                      # from the repo root
+```
+
+### Keyboard shortcuts
+
+| Key | Tool |
+|---|---|
+| `V` | Pan |
+| `S` | Select / edit |
+| `P` / `L` / `R` / `G` | Point / line / rectangle / polygon |
+| `Delete` | Delete selected annotation |
+| `Esc` | Back to pan, clear selection |
+
+## Project structure
+
+```
+apps/viewer/                 React + OpenLayers frontend
+  src/viewer/slideSource.ts    DICOM pyramid → OpenLayers tile grid, projection, view
+  src/viewer/annotations.ts    GeoJSON conversion, measurements, styles
+  src/components/              SlideViewer, Toolbar, SlideList, InfoPanel, AnnotationPanel
+  src/useAnnotationSync.ts     load and autosave annotations
+services/tile-server/        FastAPI tile server
+  app/main.py                  routes
+  app/slides.py                wsidicom: slide cache, tiles, metadata, ICC profile
+  app/storage.py               S3 access (fsspec)
+  app/seed.py                  downloads test slides into the bucket
+docker-compose.yml           seaweedfs + seed + tile-server + viewer
+```
+
+## Roadmap
+
+- **Colour management:** both default slides embed an ICC profile (shown in the info panel). Next
+  step: convert tiles to sRGB, first on the server (Pillow `ImageCms`), then in the browser with
+  LittleCMS compiled to WebAssembly, with an on/off comparison toggle.
+- **Performance:** pass already-JPEG tiles through without re-encoding; add a tile cache (Redis or CDN).
+- **Annotations:** move to PostgreSQL (with history and users), add freehand drawing and import/export.
+- **AI:** tissue detection and nuclei segmentation (e.g. StarDist) as reviewable annotations, running
+  in a separate worker so inference never slows down tile serving.
+- **Standards:** DICOMweb (WADO-RS) as a second slide source; authentication and an audit log.
+
+## Test data
+
+Slides come from the [OpenSlide test data](https://openslide.cs.cmu.edu/download/openslide-testdata/DICOM/).
+The default slides are `Leica-4` (CC0) and `JP2K-33003-1-v2` ("free to use and distribute, with or without modification").

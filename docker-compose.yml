@@ -1,0 +1,81 @@
+# One-command setup:  docker compose up --build   →  http://localhost:3000
+#
+#   seaweedfs    S3-compatible object storage (holds the DICOM files and annotations)
+#   seed         one-off job: downloads OpenSlide DICOM test slides into the bucket
+#   tile-server  FastAPI + wsidicom, reads slides straight from S3 and serves tiles
+#   viewer       React + OpenLayers app behind nginx (proxies /api to the tile server)
+
+x-s3-env: &s3-env
+  S3_ENDPOINT: http://seaweedfs:8333
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY:-pathodicom}
+  S3_SECRET_KEY: ${S3_SECRET_KEY:-pathodicom-secret}
+  S3_BUCKET: ${S3_BUCKET:-wsi}
+
+services:
+  seaweedfs:
+    image: chrislusf/seaweedfs:latest
+    command: >
+      server -dir=/data -ip=seaweedfs -ip.bind=0.0.0.0
+      -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json
+    configs:
+      - source: s3-identities
+        target: /etc/seaweedfs/s3.json
+    volumes:
+      - seaweedfs-data:/data
+    ports:
+      - "${S3_PORT:-8333}:8333" # S3 API, e.g. for aws-cli / rclone from the host
+    restart: unless-stopped
+
+  seed:
+    build: ./services/tile-server
+    command: ["python", "-m", "app.seed"]
+    environment:
+      <<: *s3-env
+      SEED_SLIDES: ${SEED_SLIDES:-Leica-4,JP2K-33003-1-v2}
+    depends_on:
+      - seaweedfs
+    restart: "no"
+
+  tile-server:
+    build: ./services/tile-server
+    environment:
+      <<: *s3-env
+      CORS_ORIGINS: http://localhost:${VIEWER_PORT:-3000}
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  viewer:
+    build:
+      context: .
+      dockerfile: apps/viewer/Dockerfile
+    ports:
+      - "${VIEWER_PORT:-3000}:80"
+    depends_on:
+      tile-server:
+        condition: service_healthy
+    restart: unless-stopped
+
+configs:
+  s3-identities:
+    content: |
+      {
+        "identities": [
+          {
+            "name": "pathodicom",
+            "credentials": [
+              { "accessKey": "${S3_ACCESS_KEY:-pathodicom}", "secretKey": "${S3_SECRET_KEY:-pathodicom-secret}" }
+            ],
+            "actions": ["Admin", "Read", "List", "Tagging", "Write"]
+          }
+        ]
+      }
+
+volumes:
+  seaweedfs-data:

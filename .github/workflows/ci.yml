@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  tile-server:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/tile-server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: ruff format --check .
+      # tile tests run against a real slide when one is available
+      - name: Download a small test slide
+        run: |
+          curl -sSLf -o /tmp/slide.zip https://openslide.cs.cmu.edu/download/openslide-testdata/DICOM/JP2K-33003-1-v2.zip
+          mkdir -p /tmp/slide && unzip -q /tmp/slide.zip -d /tmp/slide
+      - run: pytest -v
+        env:
+          SAMPLE_SLIDE_DIR: /tmp/slide
+
+  viewer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: 0
+      - run: pnpm lint
+      - run: pnpm build
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose build
