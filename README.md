@@ -110,68 +110,6 @@ SeaweedFS (S3 API) ── s3://wsi/slides/<slide>/*.dcm
 
 Interactive docs are at `/docs` on the tile server (http://localhost:8000/docs during development).
 
-## Design decisions
-
-- **Reading DICOM straight from S3.** wsidicom accepts fsspec URLs, so `s3://…` files are opened
-  with range reads. Opening a slide parses headers and offset tables once; the handle is cached
-  (`SLIDE_CACHE_SIZE`), and each tile read after that is a single small range request.
-- **Pyramid to OpenLayers.** One map unit is one level-0 pixel. The slide occupies
-  `[0, -height, width, 0]` with a top-left tile origin. Each DICOM level becomes one tile-grid
-  resolution, set to its actual downsample (not the nominal power of two). Missing levels
-  (e.g. 1×, 4×, 16×) are fine.
-- **Annotation coordinates.** Annotations are stored as GeoJSON in level-0 pixels with **y pointing
-  down**, the convention used by QuPath and Python image tools. The viewer flips y when loading and
-  saving. Each feature records `kind`, `label`, `source` (`human`, or a model name later),
-  `author`, `createdAt` and `updatedAt`, so AI output and human edits can be told apart and audited.
-- **SeaweedFS instead of MinIO.** The open-source MinIO project has been archived and its binaries are
-  no longer distributed or patched. SeaweedFS is actively maintained and speaks the S3 API. The
-  tile server only uses standard S3 calls, so any S3 store works (AWS S3, Ceph RGW, Garage, …).
-- **ICC colour correction on the server.** Each scanner records colour in its own RGB space,
-  described by the ICC profile in the DICOM file; browsers assume sRGB. With `?icc=true` the tile
-  server converts each tile with Pillow's `ImageCms` (LittleCMS). Building the transform takes tens
-  of ms, so it is cached per profile; applying it costs about 1–2 ms per tile. The flag is part of
-  the URL, so the browser cache never mixes corrected and raw tiles.
-- **Tissue detection without a model.** Stained tissue is colourful and glass is not, so the
-  thumbnail's saturation channel is thresholded with Otsu, cleaned up with morphology and turned
-  into polygons, the same classical approach as PathoPatcher (TIO-IKIM) and CLAM. The threshold
-  is capped (`MAX_THRESHOLD`) because on strongly stained slides Otsu would otherwise split dark
-  from pale tissue instead of tissue from glass. Takes well under a second, so it runs in the
-  request. Limits: polygons have no holes (a vessel lumen is included), and pen marks would be
-  detected as tissue. A model such as GrandQC would handle those.
-- **A local vision model for "Explain region".** Slides are patient data, so they should not be
-  sent to a cloud API. Ollama runs the model in its own container with no published port; only the
-  tile server talks to it. The tile server reads the annotation's bounding box from the pyramid level
-  closest to 512 px across (a whole-slide region never decodes level 0), colour-corrects it like the
-  viewer and sends that one JPEG. Without a GPU a 3B model takes about 80 s (most of it reading the image), so the
-  request simply waits (nginx allows 300 s) instead of adding a job queue. General models are not
-  trained on histology: they describe what they see but can be wrong, so the answer is labelled
-  as AI-generated and is not saved. Pathology-specific models (e.g. CONCH, PathChat) or a GPU
-  would be the next step; the model is one setting (`OLLAMA_MODEL`).
-- **Undo with snapshots.** Before each change the viewer keeps a GeoJSON copy of the slide's
-  annotations; undo puts the last copy back, and autosave stores it. Copies are simpler than
-  recording every kind of edit and its inverse, and a few hundred annotations are small. Changes
-  less than 0.5 s apart count as one step, so dragging a vertex or typing a label is undone at once.
-  The history lives in the browser tab only (no redo).
-- **Tiles re-encoded as JPEG.** JPEG 2000 can't be shown by browsers, so tiles are decoded and
-  re-encoded. Already-JPEG tiles could be passed through untouched (see the [roadmap](#roadmap)).
-
-## Roadmap
-
-Next steps, roughly in order:
-
-- **Hide labels by role.** Labels can carry patient data (name, date of birth); with users and
-  roles (below), only users who may see that data should get them, e.g. not students.
-- **Pass JPEG tiles through.** Send already-JPEG tiles without decoding and re-encoding them
-  (`read_encoded_tile`), and move ICC correction into the browser (LittleCMS compiled to
-  WebAssembly). This saves server CPU and keeps the original image quality.
-- **PostgreSQL for annotations and metadata.** Users, slide metadata, search, and a history of
-  every annotation change instead of one GeoJSON file per slide.
-- **DICOM interoperability.** Read slides from a PACS over DICOMweb (WADO-RS) and store
-  annotations as DICOM (Microscopy Bulk Simple Annotations), so other DICOM tools can use them.
-- **Users and roles.** Separate accounts for e.g. students and pathologists, with annotations
-  per user.
-- **Better AI models.** Pathology-specific models (e.g. GrandQC for tissue and artefacts,
-  CONCH for region descriptions) and a GPU.
 
 ## Local development (without Docker)
 
