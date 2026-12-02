@@ -430,6 +430,16 @@ h2 {
   border-radius: 4px;
 }
 
+.explanation {
+  padding: 0 8px 8px;
+  font-size: 0.9em;
+  line-height: 1.4;
+}
+
+.explanation p {
+  margin: 0 0 4px;
+}
+
 .danger {
   padding: 5px 10px;
   color: var(--danger);

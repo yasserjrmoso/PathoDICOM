@@ -167,6 +167,7 @@ export default function App({ username, onLogout }: Props) {
         {loadError && <p className="error">Could not load annotations: {loadError}</p>}
         {info && (
           <AnnotationPanel
+            slideId={info.id}
             source={source}
             mpp={info.mpp}
             selectedId={selectedId}

@@ -2,6 +2,7 @@ import type Feature from "ol/Feature";
 import type Geometry from "ol/geom/Geometry";
 import type VectorSource from "ol/source/Vector";
 import { useEffect, useState } from "react";
+import { api } from "../api";
 import { annotationProps, measure } from "../viewer/annotations";
 import { DRAW_TOOLS } from "../viewer/drawTools";
 
@@ -22,6 +23,7 @@ function useFeatures(source: VectorSource): Feature<Geometry>[] {
 }
 
 interface Props {
+  slideId: string;
   source: VectorSource;
   mpp: number | null;
   selectedId: string | null;
@@ -29,13 +31,48 @@ interface Props {
   onFocus(id: string): void;
 }
 
+// shapes with an area can be explained; points and lines have no region to look at
+const EXPLAINABLE = new Set(["rectangle", "polygon", "freehand"]);
+
+/** Bounding box of the annotation in level-0 pixels (the map's y axis points up, see annotations.ts). */
+function regionOf(feature: Feature<Geometry>) {
+  const [minX, minY, maxX, maxY] = feature.getGeometry()!.getExtent();
+  return {
+    x: Math.max(0, Math.round(minX)),
+    y: Math.max(0, Math.round(-maxY)),
+    width: Math.max(1, Math.round(maxX - minX)),
+    height: Math.max(1, Math.round(maxY - minY)),
+  };
+}
+
+// one answer at a time, tagged with the annotation it belongs to
+interface Explanation {
+  id: string;
+  loading?: boolean;
+  text?: string;
+  model?: string;
+  error?: string;
+}
+
 // kinds come from saved data, so look them up safely (unknown kinds get "?")
 const KIND_ICON: Record<string, string> = Object.fromEntries(
   Object.entries(DRAW_TOOLS).map(([kind, tool]) => [kind, tool.icon]),
 );
 
-export function AnnotationPanel({ source, mpp, selectedId, onSelect, onFocus }: Props) {
+export function AnnotationPanel({ slideId, source, mpp, selectedId, onSelect, onFocus }: Props) {
   const features = useFeatures(source);
+  const [explanation, setExplanation] = useState<Explanation | null>(null);
+
+  const explain = async (feature: Feature<Geometry>) => {
+    const id = String(feature.getId());
+    setExplanation({ id, loading: true });
+    try {
+      const { text, model } = await api.explainRegion(slideId, regionOf(feature));
+      setExplanation({ id, text, model });
+    } catch (err) {
+      setExplanation({ id, error: (err as Error).message });
+    }
+  };
   const sorted = [...features].sort((a, b) =>
     String(annotationProps(a).createdAt).localeCompare(String(annotationProps(b).createdAt)),
   );
@@ -82,9 +119,34 @@ export function AnnotationPanel({ source, mpp, selectedId, onSelect, onFocus }: 
                       });
                     }}
                   />
+                  {EXPLAINABLE.has(props.kind) && (
+                    <button
+                      onClick={() => explain(feature)}
+                      disabled={explanation?.loading}
+                      title="Describe this region with the local vision model"
+                    >
+                      Explain
+                    </button>
+                  )}
                   <button className="danger" onClick={() => source.removeFeature(feature)}>
                     Delete
                   </button>
+                </div>
+              )}
+              {isSelected && explanation?.id === id && (
+                <div className="explanation">
+                  {explanation.loading && (
+                    <p className="muted">Asking the local model… (can take a minute on a CPU)</p>
+                  )}
+                  {explanation.error && <p className="error">{explanation.error}</p>}
+                  {explanation.text && (
+                    <>
+                      <p>{explanation.text}</p>
+                      <p className="muted">
+                        {explanation.model} · AI-generated description, not a diagnosis
+                      </p>
+                    </>
+                  )}
                 </div>
               )}
             </li>

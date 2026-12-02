@@ -10,6 +10,8 @@ Endpoints (all under /api). Everything except health, login and logout needs a s
     GET  /slides/{id}/thumbnail?size=512           overview image
     GET  /slides/{id}/tiles/{level}/{x}/{y}.jpg    one tile (?icc=true: colour-corrected to sRGB)
     GET  /slides/{id}/tissue                       detected tissue regions (GeoJSON, not saved)
+    POST /slides/{id}/explain                      {x, y, width, height} -> description by a
+                                                   local vision model (Ollama)
     GET  /slides/{id}/annotations                  GeoJSON FeatureCollection
     PUT  /slides/{id}/annotations                  replace the collection
 """
@@ -29,6 +31,7 @@ from wsidicom.errors import WsiDicomNotFoundError, WsiDicomOutOfBoundsError
 from . import auth
 from .annotations import FeatureCollection
 from .config import Settings, get_settings
+from .explain import ModelUnavailable, describe_image, read_region_jpeg
 from .slides import SlideCache, SlideNotFound, read_thumbnail_jpeg, read_tile_jpeg, slide_info
 from .storage import Storage, is_valid_slide_id
 from .tissue import detect_tissue
@@ -195,6 +198,32 @@ def get_tile(
 def get_tissue(slide: WsiDicom = Depends(get_slide)) -> dict[str, Any]:
     """Tissue regions found by Otsu thresholding; the viewer adds them as annotations."""
     return {"type": "FeatureCollection", "features": detect_tissue(slide)}
+
+
+class Region(BaseModel):
+    """A rectangle in level-0 pixels (x right, y down)."""
+
+    x: int = Field(ge=0)
+    y: int = Field(ge=0)
+    width: int = Field(gt=0, le=1_000_000)
+    height: int = Field(gt=0, le=1_000_000)
+
+
+@router.post("/slides/{slide_id}/explain")
+def explain_region(
+    region: Region, request: Request, slide: WsiDicom = Depends(get_slide)
+) -> dict[str, str]:
+    """Describe the region with the local vision model. Slow on CPU (tens of seconds)."""
+    settings = request.app.state.settings
+    try:
+        jpeg = read_region_jpeg(slide, region.x, region.y, region.width, region.height)
+    except ValueError as err:
+        raise HTTPException(400, str(err)) from None
+    try:
+        text = describe_image(jpeg, settings.ollama_url, settings.ollama_model)
+    except ModelUnavailable as err:
+        raise HTTPException(503, str(err)) from None
+    return {"text": text, "model": settings.ollama_model}
 
 
 @router.get("/slides/{slide_id}/annotations")

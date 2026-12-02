@@ -5,6 +5,8 @@
 #   seed         one-off job: downloads OpenSlide DICOM test slides into the bucket
 #   tile-server  FastAPI + wsidicom, reads slides straight from S3 and serves tiles
 #   viewer       React + OpenLayers app behind nginx (proxies /api to the tile server)
+#   ollama       local vision model for "Explain region" (CPU; no port published)
+#   ollama-pull  one-off job: downloads the model into the ollama volume (~3 GB, first start only)
 
 # Two S3 identities (least privilege), both defined in the s3-identities config below:
 #   S3_ACCESS_KEY / S3_SECRET_KEY            admin: only the one-off seed job uses it
@@ -56,6 +58,8 @@ services:
       AUTH_PASSWORD_HASH: ${AUTH_PASSWORD_HASH:-}
       SESSION_SECRET: ${SESSION_SECRET:-}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}   # nginx serves HTTPS, so the cookie never travels in clear text
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5vl:3b}
     depends_on:
       seed:
         condition: service_completed_successfully
@@ -65,6 +69,29 @@ services:
       timeout: 3s
       retries: 5
     restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama
+    volumes:
+      - ollama-models:/root/.ollama   # models survive restarts
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # The tile server doesn't wait for this: slides work at once, and "Explain" answers
+  # 503 until the download has finished.
+  ollama-pull:
+    image: ollama/ollama
+    command: ["pull", "${OLLAMA_MODEL:-qwen2.5vl:3b}"]
+    environment:
+      OLLAMA_HOST: ollama:11434   # the CLI talks to the ollama service
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: "no"
 
   viewer:
     build:
@@ -108,3 +135,4 @@ configs:
 
 volumes:
   seaweedfs-data:
+  ollama-models:

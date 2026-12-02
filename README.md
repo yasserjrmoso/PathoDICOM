@@ -19,6 +19,11 @@ A web viewer for **DICOM whole-slide images** (WSIs).
 - **Colour correction:** tiles are converted from the scanner's embedded ICC profile to sRGB; toggle it (`C`) to compare with the raw colours.
 - **Tissue detection:** one click outlines the tissue (Otsu threshold on the thumbnail); results are
   saved as annotations marked `source: tissue-detector-otsu` and drawn in green, so they can be reviewed and edited.
+- **Explain region (local AI):** select a rectangle, polygon or freehand annotation and click
+  **Explain**; a small vision-language model ([Qwen2.5-VL 3B](https://ollama.com/library/qwen2.5vl)
+  in [Ollama](https://ollama.com)) describes the tissue it sees. It runs in its own container on the
+  CPU, so no image leaves the machine and no API key is needed. Answers take tens of seconds and are
+  descriptions for teaching, not diagnoses.
 - **Slide metadata:** size, resolution, pyramid levels, scanner, and the embedded ICC colour profile.
 - **Shareable links:** the URL always holds the open slide and the visible area
   (`#slide=<id>&x=<x>&y=<y>&res=<zoom>`, centre in slide pixels); **Copy link** shares exactly what
@@ -45,7 +50,8 @@ Login: the viewer has one account, set in `.env`. Fill in `AUTH_PASSWORD_HASH` w
 Open **https://localhost:3000** and log in. The browser warns once about the self-signed
 certificate; accept it for localhost (or create a trusted one with `mkcert localhost`). On first start the `seed` job downloads two small test slides
 (about 150 MB) from the [OpenSlide test data](https://openslide.cs.cmu.edu/download/openslide-testdata/DICOM/)
-into the bucket. Later starts skip slides that are already there.
+into the bucket. Later starts skip slides that are already there. The `ollama-pull` job downloads
+the vision model (about 3 GB) once; the viewer works meanwhile, only **Explain** waits for it.
 
 More slides:
 
@@ -68,6 +74,7 @@ nginx (viewer container) ── serves the app, proxies /api
 tile-server ── FastAPI + wsidicom (+ OpenCV for tissue detection)
    │   opens the slide once (DICOM headers + tile offset tables), keeps it in an LRU cache,
    │   then reads single tiles with byte-range requests
+   │                     └── POST /api/generate (region JPEG) ──► ollama (vision model, CPU)
    ▼
 SeaweedFS (S3 API) ── s3://wsi/slides/<slide>/*.dcm
                       s3://wsi/annotations/<slide>.geojson
@@ -90,6 +97,7 @@ SeaweedFS (S3 API) ── s3://wsi/slides/<slide>/*.dcm
 | `GET /api/slides/{id}/thumbnail?size=512` | Thumbnail JPEG |
 | `GET /api/slides/{id}/tiles/{level}/{x}/{y}.jpg` | One tile (`?icc=true`: colour-corrected to sRGB) |
 | `GET /api/slides/{id}/tissue` | Detected tissue regions (GeoJSON, not saved) |
+| `POST /api/slides/{id}/explain` | `{x, y, width, height}` in level-0 px → `{text, model}` from the local vision model |
 | `GET` / `PUT /api/slides/{id}/annotations` | GeoJSON FeatureCollection |
 
 Interactive docs are at `/docs` on the tile server (http://localhost:8000/docs during development).
@@ -122,6 +130,15 @@ Interactive docs are at `/docs` on the tile server (http://localhost:8000/docs d
   from pale tissue instead of tissue from glass. Takes well under a second, so it runs in the
   request. Limits: polygons have no holes (a vessel lumen is included), and pen marks would be
   detected as tissue. A model such as GrandQC would handle those.
+- **A local vision model for "Explain region".** Slides are patient data, so they should not be
+  sent to a cloud API. Ollama runs the model in its own container with no published port; only the
+  tile server talks to it. The tile server reads the annotation's bounding box from the pyramid level
+  closest to 512 px across (a whole-slide region never decodes level 0), colour-corrects it like the
+  viewer and sends that one JPEG. Without a GPU a 3B model takes roughly half a minute, so the
+  request simply waits (nginx allows 300 s) instead of adding a job queue. General models are not
+  trained on histology: they describe what they see but can be wrong, so the answer is labelled
+  as AI-generated and is not saved. Pathology-specific models (e.g. CONCH, PathChat) or a GPU
+  would be the next step; the model is one setting (`OLLAMA_MODEL`).
 - **Tiles re-encoded as JPEG.** JPEG 2000 can't be shown by browsers, so tiles are decoded and
   re-encoded. Already-JPEG tiles could be passed through untouched (see the roadmap).
 
@@ -145,7 +162,7 @@ pnpm dev                                     # http://localhost:5173, /api proxi
 ```
 
 Configuration is through environment variables (`S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`,
-`S3_BUCKET`, `SLIDE_CACHE_SIZE`, `JPEG_QUALITY`, `CORS_ORIGINS`); see
+`S3_BUCKET`, `SLIDE_CACHE_SIZE`, `JPEG_QUALITY`, `CORS_ORIGINS`, `OLLAMA_URL`, `OLLAMA_MODEL`); see
 [`app/config.py`](services/tile-server/app/config.py).
 
 ### Checks

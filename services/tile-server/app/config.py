@@ -33,6 +33,11 @@ class Settings:
     )
     slide_cache_size: int = field(default_factory=lambda: int(os.getenv("SLIDE_CACHE_SIZE", "8")))
     jpeg_quality: int = field(default_factory=lambda: int(os.getenv("JPEG_QUALITY", "90")))
+    # local vision model for "Explain region" (app/explain.py)
+    ollama_url: str = field(
+        default_factory=lambda: os.getenv("OLLAMA_URL", "http://localhost:11434")
+    )
+    ollama_model: str = field(default_factory=lambda: os.getenv("OLLAMA_MODEL", "qwen2.5vl:3b"))
 
     @property
     def storage_options(self) -> dict:

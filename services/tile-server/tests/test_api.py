@@ -12,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from app import main
 from app.storage import Storage
 
 from .conftest import logged_in_client
@@ -177,3 +178,35 @@ def test_tissue_detection_returns_valid_polygons(slide_client: TestClient):
     assert collection["features"], "expected at least one tissue region"
     # what the detector returns must be accepted back as annotations
     assert slide_client.put("/api/slides/sample/annotations", json=collection).status_code == 200
+
+
+def test_explain_sends_a_small_jpeg_to_the_model(slide_client: TestClient, monkeypatch):
+    sent = {}
+
+    def fake_describe(jpeg: bytes, url: str, model: str) -> str:
+        sent["image"] = Image.open(io.BytesIO(jpeg))
+        return "Pink stroma with scattered nuclei."
+
+    monkeypatch.setattr(main, "describe_image", fake_describe)
+    info = slide_client.get("/api/slides/sample").json()
+    # the whole slide: must be read from a coarse level and shrunk, not decoded at level 0
+    region = {"x": 0, "y": 0, "width": info["width"], "height": info["height"]}
+    response = slide_client.post("/api/slides/sample/explain", json=region)
+    assert response.status_code == 200
+    assert response.json()["text"] == "Pink stroma with scattered nuclei."
+    assert sent["image"].format == "JPEG"
+    assert max(sent["image"].size) <= 512
+
+
+def test_explain_outside_the_slide_is_400(slide_client: TestClient):
+    region = {"x": 10_000_000, "y": 0, "width": 10, "height": 10}
+    assert slide_client.post("/api/slides/sample/explain", json=region).status_code == 400
+
+
+def test_explain_without_ollama_is_503(slide_client: TestClient, monkeypatch):
+    def unavailable(*_):
+        raise main.ModelUnavailable("Ollama is not reachable")
+
+    monkeypatch.setattr(main, "describe_image", unavailable)
+    region = {"x": 0, "y": 0, "width": 100, "height": 100}
+    assert slide_client.post("/api/slides/sample/explain", json=region).status_code == 503
