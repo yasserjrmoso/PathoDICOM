@@ -183,11 +183,12 @@ def get_tile(
     x: int,
     y: int,
     slide: WsiDicom = Depends(get_slide),
-    icc: bool = False,
+    icc: bool = False,  # ICC: query flag ?icc=true asks for a colour-corrected tile
 ) -> Response:
     if x < 0 or y < 0:
         raise HTTPException(404, "Tile out of bounds")
     try:
+        # ICC: the flag is passed down; the correction itself happens in slides.py
         data = read_tile_jpeg(slide, level, x, y, request.app.state.settings.jpeg_quality, icc)
     except (WsiDicomNotFoundError, WsiDicomOutOfBoundsError):
         raise HTTPException(404, "Tile not found") from None

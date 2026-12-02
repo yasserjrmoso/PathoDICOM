@@ -23,6 +23,7 @@ export function InfoPanel({ info }: { info: SlideInfo }) {
         </dd>
         <dt>Scanner</dt>
         <dd>{[scanner.manufacturer, scanner.model].filter(Boolean).join(" · ") || "unknown"}</dd>
+        {/* ICC: profile name and size, or "none" if the slide cannot be corrected */}
         <dt>ICC profile</dt>
         <dd>
           {icc.present

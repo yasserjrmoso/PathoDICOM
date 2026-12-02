@@ -30,7 +30,7 @@ export default function App({ username, onLogout }: Props) {
   const info = loaded?.id === slideId ? (loaded.info ?? null) : null;
   const infoError = loaded?.id === slideId ? (loaded.error ?? null) : null;
   const [mode, setMode] = useState<ToolMode>("pan");
-  // on by default: true colours; switch off to compare with the raw scanner colours
+  // ICC: on by default: true colours; switch off to compare with the raw scanner colours
   const [icc, setIcc] = useState(true);
   const [detecting, setDetecting] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -91,7 +91,7 @@ export default function App({ username, onLogout }: Props) {
         setMode("pan");
         setSelectedId(null);
       } else if (event.key.toLowerCase() === "c") {
-        setIcc((on) => !on);
+        setIcc((on) => !on); // ICC: "C" key toggles colour correction
       } else {
         const tool = TOOLS.find((t) => t.key === event.key.toLowerCase());
         if (tool) setMode(tool.mode);
@@ -141,7 +141,7 @@ export default function App({ username, onLogout }: Props) {
         <Toolbar
           mode={mode}
           onModeChange={setMode}
-          icc={icc}
+          icc={icc} // ICC: toolbar button shows and changes the state
           onIccChange={setIcc}
           detecting={detecting}
           onDetectTissue={detectTissue}
@@ -155,7 +155,7 @@ export default function App({ username, onLogout }: Props) {
             info={info}
             annotations={source}
             mode={mode}
-            icc={icc}
+            icc={icc} // ICC: viewer picks corrected or raw tiles
             selectedId={selectedId}
             onSelect={setSelectedId}
           />

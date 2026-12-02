@@ -164,6 +164,7 @@ export function SlideViewer({ info, annotations, mode, icc, selectedId, onSelect
   }, [info, annotations]);
 
   // -- tile URLs: raw or colour-corrected; also runs right after a new map is made --
+  // ICC: runs again whenever the icc toggle changes, so the visible tiles reload
   useEffect(() => {
     if (slideLayerRef.current) setColourCorrection(slideLayerRef.current, info, icc);
   }, [info, annotations, icc]);

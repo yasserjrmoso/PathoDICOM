@@ -38,6 +38,7 @@ function sortedLevels(info: SlideInfo) {
 export function setColourCorrection(layer: TileLayer<TileImage>, info: SlideInfo, icc: boolean) {
   const levels = sortedLevels(info);
   // z indexes our sorted levels; x/y count from the top-left corner
+  // ICC: the second argument (`icc=true/false`) is a cache key; changing it makes OpenLayers re-fetch tiles
   layer
     .getSource()
     ?.setTileUrlFunction(([z, x, y]) => api.tileUrl(info.id, levels[z].level, x, y, icc), `icc=${icc}`);

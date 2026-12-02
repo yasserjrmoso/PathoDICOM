@@ -74,11 +74,12 @@ def icc_profile_bytes(slide: WsiDicom) -> bytes | None:
 
     It describes the scanner's colour space; a viewer applies it to show true colours.
     """
+    # ICC: the profile is embedded in the DICOM file itself, one per optical path
     optical_paths = _safe(lambda: slide.metadata.pyramid.optical_paths, []) or []
     for path in optical_paths:
         if path.icc_profile:
-            return path.icc_profile
-    return None
+            return path.icc_profile  # ICC: raw profile bytes, as the scanner wrote them
+    return None  # ICC: no profile -> nothing to correct
 
 
 def slide_info(slide_id: str, slide: WsiDicom) -> dict[str, Any]:
@@ -101,12 +102,14 @@ def slide_info(slide_id: str, slide: WsiDicom) -> dict[str, Any]:
 
     metadata = slide.metadata
     equipment = _safe(lambda: metadata.equipment)
+    # ICC: summary for the viewer's info panel (not the profile itself)
     icc = None
     profile = icc_profile_bytes(slide)
     if profile:
         icc = {
             "present": True,
             "bytes": len(profile),
+            # ICC: human-readable name stored inside the profile, e.g. the scanner model
             "description": _safe(
                 lambda: ImageCms.getProfileDescription(
                     ImageCms.ImageCmsProfile(io.BytesIO(profile))
@@ -144,9 +147,9 @@ def _srgb_transform(profile: bytes) -> ImageCms.ImageCmsTransform:
 
     Building a transform is slow and applying it is fast, so build it once per profile.
     """
-    scanner = ImageCms.ImageCmsProfile(io.BytesIO(profile))
-    srgb = ImageCms.createProfile("sRGB")
-    return ImageCms.buildTransform(scanner, srgb, "RGB", "RGB")
+    scanner = ImageCms.ImageCmsProfile(io.BytesIO(profile))  # ICC: source = scanner colours
+    srgb = ImageCms.createProfile("sRGB")  # ICC: target = standard screen colours
+    return ImageCms.buildTransform(scanner, srgb, "RGB", "RGB")  # ICC: RGB pixels in, RGB out
 
 
 def to_srgb(slide: WsiDicom, image: Image.Image) -> Image.Image:
@@ -154,6 +157,7 @@ def to_srgb(slide: WsiDicom, image: Image.Image) -> Image.Image:
     profile = icc_profile_bytes(slide)
     if not profile:
         return image
+    # ICC: convert every pixel of the tile with the (cached) transform
     return ImageCms.applyTransform(image.convert("RGB"), _srgb_transform(profile))
 
 
@@ -168,7 +172,7 @@ def read_tile_jpeg(
     (only possible without colour correction, or with correction moved to the browser).
     """
     image = slide.read_tile(level, (x, y))
-    if icc:
+    if icc:  # ICC: correct after decoding, before re-encoding as JPEG
         image = to_srgb(slide, image)
     return encode_image(image, quality)
 

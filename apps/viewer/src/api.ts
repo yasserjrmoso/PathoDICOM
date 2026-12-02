@@ -24,6 +24,7 @@ export interface SlideInfo {
   mpp: number | null;
   levels: SlideLevel[];
   scanner: { manufacturer: string | null; model: string | null };
+  /** ICC: whether the slide has an embedded colour profile, its size and name (shown in InfoPanel) */
   icc_profile: { present: boolean; bytes?: number; description?: string | null };
   has_label: boolean;
   has_overview: boolean;
@@ -90,6 +91,7 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(collection),
     }),
+  /** ICC: icc=true adds ?icc=true, so corrected and raw tiles have different URLs (and cache entries) */
   tileUrl: (id: string, level: number, x: number, y: number, icc: boolean) =>
     `${BASE}${slidePath(id)}/tiles/${level}/${x}/${y}.jpg${icc ? "?icc=true" : ""}`,
   thumbnailUrl: (id: string, size = 512) => `${BASE}${slidePath(id)}/thumbnail?size=${size}`,

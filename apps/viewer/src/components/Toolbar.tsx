@@ -12,8 +12,8 @@ export const TOOLS: { mode: ToolMode; label: string; icon: string; key: string }
 interface Props {
   mode: ToolMode;
   onModeChange(mode: ToolMode): void;
-  icc: boolean;
-  onIccChange(icc: boolean): void;
+  icc: boolean; // ICC: is colour correction on?
+  onIccChange(icc: boolean): void; // ICC: called when the button is clicked
   detecting: boolean;
   onDetectTissue(): void;
   saveStatus: "idle" | "saving" | "saved" | "error";
@@ -44,6 +44,7 @@ export function Toolbar({ mode, onModeChange, icc, onIccChange, detecting, onDet
       </div>
 
       <div className="tool-group" role="toolbar" aria-label="Slide actions">
+        {/* ICC: on/off button for colour correction (highlighted when on) */}
         <ToolButton
           icon="◐"
           label="ICC colour"
