@@ -20,8 +20,9 @@ import VectorLayer from "ol/layer/Vector";
 import type TileImage from "ol/source/TileImage";
 import type VectorSource from "ol/source/Vector";
 import "ol/ol.css";
-import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { SlideInfo } from "../api";
+import { MagnificationBar } from "./MagnificationBar";
 import { annotationStyle, initAnnotation, selectedStyle, type AnnotationKind } from "../viewer/annotations";
 import {
   createProjection,
@@ -67,6 +68,8 @@ export function SlideViewer({ info, annotations, mode, icc, selectedId, onSelect
   const slideLayerRef = useRef<TileLayer<TileImage> | null>(null);
   const selectedRef = useRef<string | null>(selectedId);
   const onSelectRef = useRef(onSelect);
+  // the view and its current resolution, for the magnification bar
+  const [zoom, setZoom] = useState<{ view: View; resolution: number } | null>(null);
 
   useEffect(() => {
     onSelectRef.current = onSelect;
@@ -124,12 +127,16 @@ export function SlideViewer({ info, annotations, mode, icc, selectedId, onSelect
         }),
       ]),
     });
-    map.getView().fit(slideExtent(info), { padding: [24, 24, 24, 24] });
+    const view = map.getView();
+    const onResolution = () => setZoom({ view, resolution: view.getResolution() ?? 1 });
+    view.on("change:resolution", onResolution);
+    view.fit(slideExtent(info), { padding: [24, 24, 24, 24] }); // also sets the first zoom
 
     mapRef.current = map;
     vectorLayerRef.current = vectorLayer;
     slideLayerRef.current = slideLayer;
     return () => {
+      view.un("change:resolution", onResolution);
       map.setTarget(undefined);
       map.dispose();
       mapRef.current = null;
@@ -206,5 +213,12 @@ export function SlideViewer({ info, annotations, mode, icc, selectedId, onSelect
     [info, annotations],
   );
 
-  return <div ref={containerRef} className={`slide-viewer mode-${mode}`} />;
+  return (
+    <div className="slide-viewer-wrap">
+      <div ref={containerRef} className={`slide-viewer mode-${mode}`} />
+      {info.mpp && zoom && (
+        <MagnificationBar view={zoom.view} resolution={zoom.resolution} mpp={info.mpp} />
+      )}
+    </div>
+  );
 }

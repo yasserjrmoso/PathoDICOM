@@ -74,6 +74,21 @@ export function createThumbnailLayer(info: SlideInfo, projection: Projection): I
   });
 }
 
+// -- magnification ------------------------------------------------------------
+// Microscope-style magnification, using the usual scanner convention that 40× means about
+// 0.25 µm per pixel, i.e. magnification = 10 / (µm per screen pixel). The view resolution is
+// level-0 pixels per screen pixel, so µm per screen pixel = mpp × resolution.
+
+export const MAGNIFICATIONS = [1, 2, 5, 10, 20, 40];
+
+export function magnificationAt(resolution: number, mpp: number): number {
+  return 10 / (mpp * resolution);
+}
+
+export function resolutionFor(magnification: number, mpp: number): number {
+  return 10 / (mpp * magnification);
+}
+
 export function createView(info: SlideInfo, projection: Projection): View {
   const coarsest = Math.max(...info.levels.map((l) => l.downsample));
   return new View({

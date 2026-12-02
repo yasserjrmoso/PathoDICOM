@@ -13,6 +13,8 @@ zooming, panning, an overview map, and annotations.
 - **S3-native:** the tile server reads DICOM files straight from the bucket with HTTP range requests; nothing is copied to local disk.
 - **JPEG and JPEG 2000 slides:** every tile reaches the browser as JPEG.
 - **Navigation:** mouse-wheel and slider zoom, drag to pan, overview map, fit-to-slide, full screen, a scale bar in µm/mm and the cursor position in slide pixels.
+- **Magnification:** current magnification and 1×–40× presets, computed from the slide's µm/px
+  (40× ≈ 0.25 µm per screen pixel); marked *digital* when zoomed in beyond the scanned resolution.
 - **Annotations:** point, line (ruler), rectangle and polygon tools; select, edit vertices, label and delete; length and area measurements; autosaved to S3 as GeoJSON.
 - **Colour correction:** tiles are converted from the scanner's embedded ICC profile to sRGB; toggle it (`C`) to compare with the raw colours.
 - **Tissue detection:** one click outlines the tissue (Otsu threshold on the thumbnail); results are
@@ -171,7 +173,8 @@ pnpm lint && pnpm build                                      # from the repo roo
 apps/viewer/                 React + OpenLayers frontend
   src/viewer/slideSource.ts    DICOM pyramid → OpenLayers tile grid, projection, view
   src/viewer/annotations.ts    GeoJSON conversion, measurements, styles
-  src/components/              SlideViewer, Toolbar, SlideList, InfoPanel, AnnotationPanel, LoginPage
+  src/components/              SlideViewer, Toolbar, MagnificationBar, SlideList, InfoPanel,
+                               AnnotationPanel, LoginPage
   src/AuthGate.tsx             shows the login page until there is a session
   src/useAnnotationSync.ts     load and autosave annotations
 services/tile-server/        FastAPI tile server
