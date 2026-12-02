@@ -174,3 +174,7 @@ pnpm lint && pnpm build                                      # from the repo roo
 
 Slides come from the [OpenSlide test data](https://openslide.cs.cmu.edu/download/openslide-testdata/DICOM/).
 The default slides are `Leica-4` (CC0) and `JP2K-33003-1-v2` ("free to use and distribute, with or without modification").
+
+## License
+
+The code is released under the [MIT License](LICENSE). The test slides keep their own licenses, listed above.

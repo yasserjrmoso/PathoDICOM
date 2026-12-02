@@ -2,6 +2,7 @@
   "name": "pathodicom",
   "private": true,
   "description": "Pathology viewer for DICOM whole-slide images stored in S3-compatible storage",
+  "license": "MIT",
   "packageManager": "pnpm@12.23.0",
   "scripts": {
     "dev": "pnpm --filter viewer dev",
