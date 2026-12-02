@@ -85,7 +85,7 @@ SeaweedFS (S3 API) ── s3://wsi/slides/<slide>/*.dcm
 | Frontend | TypeScript, React 19, OpenLayers 10, Vite |
 | Tile server | Python 3.12, FastAPI, [wsidicom](https://github.com/imi-bigpicture/wsidicom), s3fs/fsspec, Pillow (incl. LittleCMS), OpenCV |
 | Storage | [SeaweedFS](https://github.com/seaweedfs/seaweedfs) (S3-compatible) |
-| Tooling | pnpm workspace, Docker Compose, GitHub Actions, ruff, ESLint |
+| Tooling | pnpm workspace, Docker Compose, GitHub Actions, ruff, ESLint, pytest, Vitest |
 
 ### API
 
@@ -140,7 +140,26 @@ Interactive docs are at `/docs` on the tile server (http://localhost:8000/docs d
   as AI-generated and is not saved. Pathology-specific models (e.g. CONCH, PathChat) or a GPU
   would be the next step; the model is one setting (`OLLAMA_MODEL`).
 - **Tiles re-encoded as JPEG.** JPEG 2000 can't be shown by browsers, so tiles are decoded and
-  re-encoded. Already-JPEG tiles could be passed through untouched (see the roadmap).
+  re-encoded. Already-JPEG tiles could be passed through untouched (see the [roadmap](#roadmap)).
+
+## Roadmap
+
+Next steps, roughly in order:
+
+- **Label and overview images.** The tile server already reports whether a slide has them
+  (`has_label`, `has_overview`); show them in the info panel. Labels can carry patient data, so
+  they should only be shown to users who may see it.
+- **Pass JPEG tiles through.** Send already-JPEG tiles without decoding and re-encoding them
+  (`read_encoded_tile`), and move ICC correction into the browser (LittleCMS compiled to
+  WebAssembly). This saves server CPU and keeps the original image quality.
+- **PostgreSQL for annotations and metadata.** Users, slide metadata, search, and a history of
+  every annotation change instead of one GeoJSON file per slide.
+- **DICOM interoperability.** Read slides from a PACS over DICOMweb (WADO-RS) and store
+  annotations as DICOM (Microscopy Bulk Simple Annotations), so other DICOM tools can use them.
+- **Users and roles.** Separate accounts for e.g. students and pathologists, with annotations
+  per user.
+- **Better AI models.** Pathology-specific models (e.g. GrandQC for tissue and artefacts,
+  CONCH for region descriptions) and a GPU.
 
 ## Local development (without Docker)
 
@@ -172,7 +191,7 @@ cd services/tile-server
 .venv/bin/ruff check . && .venv/bin/pytest
 SAMPLE_SLIDE_DIR=/path/to/extracted/slide .venv/bin/pytest   # also run tile tests on a real slide
 
-pnpm lint && pnpm build                                      # from the repo root
+pnpm lint && pnpm test && pnpm build                         # from the repo root
 ```
 
 ### Keyboard shortcuts

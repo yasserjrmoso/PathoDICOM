@@ -8,6 +8,7 @@
     "dev": "pnpm --filter viewer dev",
     "build": "pnpm --filter viewer build",
     "lint": "pnpm --filter viewer lint",
+    "test": "pnpm --filter viewer test",
     "typecheck": "pnpm --filter viewer typecheck"
   }
 }
