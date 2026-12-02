@@ -22,7 +22,7 @@ A web viewer for **DICOM whole-slide images** (WSIs).
 - **Explain region (local AI):** select a rectangle, polygon or freehand annotation and click
   **Explain**; a small vision-language model ([Qwen2.5-VL 3B](https://ollama.com/library/qwen2.5vl)
   in [Ollama](https://ollama.com)) describes the tissue it sees. It runs in its own container on the
-  CPU, so no image leaves the machine and no API key is needed. Answers take tens of seconds and are
+  CPU, so no image leaves the machine and no API key is needed. Answers take about 1–2 minutes on a CPU and are
   descriptions for teaching, not diagnoses.
 - **Slide metadata:** size, resolution, pyramid levels, scanner, and the embedded ICC colour profile.
 - **Shareable links:** the URL always holds the open slide and the visible area
@@ -134,7 +134,7 @@ Interactive docs are at `/docs` on the tile server (http://localhost:8000/docs d
   sent to a cloud API. Ollama runs the model in its own container with no published port; only the
   tile server talks to it. The tile server reads the annotation's bounding box from the pyramid level
   closest to 512 px across (a whole-slide region never decodes level 0), colour-corrects it like the
-  viewer and sends that one JPEG. Without a GPU a 3B model takes roughly half a minute, so the
+  viewer and sends that one JPEG. Without a GPU a 3B model takes about 80 s (most of it reading the image), so the
   request simply waits (nginx allows 300 s) instead of adding a job queue. General models are not
   trained on histology: they describe what they see but can be wrong, so the answer is labelled
   as AI-generated and is not saved. Pathology-specific models (e.g. CONCH, PathChat) or a GPU

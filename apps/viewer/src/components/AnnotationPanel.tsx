@@ -136,7 +136,7 @@ export function AnnotationPanel({ slideId, source, mpp, selectedId, onSelect, on
               {isSelected && explanation?.id === id && (
                 <div className="explanation">
                   {explanation.loading && (
-                    <p className="muted">Asking the local model… (can take a minute on a CPU)</p>
+                    <p className="muted">Asking the local model… (about 1–2 minutes on a CPU)</p>
                   )}
                   {explanation.error && <p className="error">{explanation.error}</p>}
                   {explanation.text && (
