@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { ToolMode } from "./SlideViewer";
 
 export const TOOLS: { mode: ToolMode; label: string; icon: string; key: string }[] = [
@@ -65,9 +66,28 @@ export function Toolbar({ mode, onModeChange, icc, onIccChange, detecting, onDet
         </span>
         <span className="tool-label">{detecting ? "Detecting…" : "Detect tissue"}</span>
       </button>
+      <CopyLinkButton />
       <span className={`save-status ${saveStatus}`} role="status">
         {STATUS_TEXT[saveStatus]}
       </span>
     </div>
+  );
+}
+
+/** Copies the address bar, which always holds the current slide and view (see viewer/link.ts). */
+function CopyLinkButton() {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    await navigator.clipboard.writeText(window.location.href);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+  return (
+    <button className="tool" onClick={copy} title="Copy a link to exactly this view">
+      <span className="tool-icon" aria-hidden>
+        🔗
+      </span>
+      <span className="tool-label">{copied ? "Link copied" : "Copy link"}</span>
+    </button>
   );
 }

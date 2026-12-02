@@ -20,7 +20,9 @@ zooming, panning, an overview map, and annotations.
 - **Tissue detection:** one click outlines the tissue (Otsu threshold on the thumbnail); results are
   saved as annotations marked `source: tissue-detector-otsu` and drawn in green, so they can be reviewed and edited.
 - **Slide metadata:** size, resolution, pyramid levels, scanner, and the embedded ICC colour profile.
-- **Shareable state:** the open slide is in the URL (`#slide=<id>`).
+- **Shareable links:** the URL always holds the open slide and the visible area
+  (`#slide=<id>&x=<x>&y=<y>&res=<zoom>`, centre in slide pixels); **Copy link** shares exactly what
+  you see, e.g. a region for students. Opening the link restores that view.
 - **Login and HTTPS:** one account (scrypt-hashed password, signed session cookie), served over
   HTTPS with security headers (CSP, nosniff, frame blocking).
 - **Verified test data:** every downloaded slide is checked against a pinned SHA-256 before it is uploaded.
@@ -176,6 +178,7 @@ apps/viewer/                 React + OpenLayers frontend
   src/components/              SlideViewer, Toolbar, MagnificationBar, SlideList, InfoPanel,
                                AnnotationPanel, LoginPage
   src/AuthGate.tsx             shows the login page until there is a session
+  src/viewer/link.ts           shareable links: slide and view in the URL hash
   src/useAnnotationSync.ts     load and autosave annotations
 services/tile-server/        FastAPI tile server
   app/main.py                  routes

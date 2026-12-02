@@ -23,6 +23,7 @@ import "ol/ol.css";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { SlideInfo } from "../api";
 import { MagnificationBar } from "./MagnificationBar";
+import { readHash, writeHash, type LinkedView } from "../viewer/link";
 import { annotationStyle, initAnnotation, selectedStyle, type AnnotationKind } from "../viewer/annotations";
 import {
   createProjection,
@@ -130,13 +131,36 @@ export function SlideViewer({ info, annotations, mode, icc, selectedId, onSelect
     const view = map.getView();
     const onResolution = () => setZoom({ view, resolution: view.getResolution() ?? 1 });
     view.on("change:resolution", onResolution);
-    view.fit(slideExtent(info), { padding: [24, 24, 24, 24] }); // also sets the first zoom
+    // open at the view in the link, if it is for this slide; otherwise show the whole slide
+    const showLinkedView = (linked: LinkedView) => {
+      view.setCenter([linked.x, -linked.y]); // links use y down, the map y up
+      view.setResolution(linked.res);
+    };
+    const linked = readHash();
+    if (linked.slide === info.id && linked.view) showLinkedView(linked.view);
+    else view.fit(slideExtent(info), { padding: [24, 24, 24, 24] }); // also sets the first zoom
+
+    // keep the address bar up to date, so copying it shares the current view
+    const onMoveEnd = () => {
+      const center = view.getCenter();
+      const res = view.getResolution();
+      if (center && res) writeHash(info.id, { x: center[0], y: -center[1], res });
+    };
+    map.on("moveend", onMoveEnd);
+    // a link for this slide pasted into the address bar: jump there (other slides: see App)
+    const onHashChange = () => {
+      const { slide, view: target } = readHash();
+      if (slide === info.id && target) showLinkedView(target);
+    };
+    window.addEventListener("hashchange", onHashChange);
 
     mapRef.current = map;
     vectorLayerRef.current = vectorLayer;
     slideLayerRef.current = slideLayer;
     return () => {
       view.un("change:resolution", onResolution);
+      map.un("moveend", onMoveEnd);
+      window.removeEventListener("hashchange", onHashChange);
       map.setTarget(undefined);
       map.dispose();
       mapRef.current = null;

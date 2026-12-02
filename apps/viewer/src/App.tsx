@@ -7,13 +7,12 @@ import { SlideViewer, type SlideViewerHandle, type ToolMode } from "./components
 import { TOOLS, Toolbar } from "./components/Toolbar";
 import { useAnnotationSync } from "./useAnnotationSync";
 import { fromGeoJSON } from "./viewer/annotations";
+import { readHash, writeHash } from "./viewer/link";
 
 const TISSUE_SOURCE = "tissue-detector-otsu"; // same name as on the server
 
-/** The open slide is kept in the URL (#slide=<id>) so views can be shared and reloaded. */
-function slideFromHash(): string | null {
-  return new URLSearchParams(window.location.hash.slice(1)).get("slide");
-}
+/** The open slide (and view, see viewer/link.ts) is kept in the URL so it can be shared. */
+const slideFromHash = () => readHash().slide;
 
 interface Props {
   username: string;
@@ -53,7 +52,8 @@ export default function App({ username, onLogout }: Props) {
   useEffect(() => {
     if (!slideId) return;
     let cancelled = false;
-    window.history.replaceState(null, "", `#slide=${encodeURIComponent(slideId)}`);
+    // keep x/y/res when the link already points at this slide (opening a shared link)
+    if (slideFromHash() !== slideId) writeHash(slideId);
     api
       .getSlide(slideId)
       .then((data) => !cancelled && setLoaded({ id: slideId, info: data }))
