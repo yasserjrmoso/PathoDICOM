@@ -3,7 +3,7 @@
 A web viewer for **DICOM whole-slide images** (WSIs) stored in **S3-compatible object storage**, with
 zooming, panning, an overview map, and annotations.
 
-![PathoDICOM viewer showing a Leica slide with a labelled annotation](docs/screenshot.png)
+![PathoDICOM viewer showing a vessel slide with detected tissue outlines (green) and a measured ruler annotation](docs/screenshot.png)
 
 > **For research and teaching use only — not for diagnostic use.**
 
@@ -19,6 +19,9 @@ zooming, panning, an overview map, and annotations.
   saved as annotations marked `source: tissue-detector-otsu` and drawn in green, so they can be reviewed and edited.
 - **Slide metadata:** size, resolution, pyramid levels, scanner, and the embedded ICC colour profile.
 - **Shareable state:** the open slide is in the URL (`#slide=<id>`).
+- **Login and HTTPS:** one account (scrypt-hashed password, signed session cookie), served over
+  HTTPS with security headers (CSP, nosniff, frame blocking).
+- **Verified test data:** every downloaded slide is checked against a pinned SHA-256 before it is uploaded.
 
 ## Quick start
 
@@ -58,7 +61,7 @@ Browser ── React + OpenLayers
    ▼
 nginx (viewer container) ── serves the app, proxies /api
    ▼
-tile-server ── FastAPI + wsidicom
+tile-server ── FastAPI + wsidicom (+ OpenCV for tissue detection)
    │   opens the slide once (DICOM headers + tile offset tables), keeps it in an LRU cache,
    │   then reads single tiles with byte-range requests
    ▼
@@ -69,7 +72,7 @@ SeaweedFS (S3 API) ── s3://wsi/slides/<slide>/*.dcm
 | Part | Technology |
 |---|---|
 | Frontend | TypeScript, React 19, OpenLayers 10, Vite |
-| Tile server | Python 3.12, FastAPI, [wsidicom](https://github.com/imi-bigpicture/wsidicom), s3fs/fsspec, Pillow |
+| Tile server | Python 3.12, FastAPI, [wsidicom](https://github.com/imi-bigpicture/wsidicom), s3fs/fsspec, Pillow (incl. LittleCMS), OpenCV |
 | Storage | [SeaweedFS](https://github.com/seaweedfs/seaweedfs) (S3-compatible) |
 | Tooling | pnpm workspace, Docker Compose, GitHub Actions, ruff, ESLint |
 
@@ -77,6 +80,7 @@ SeaweedFS (S3 API) ── s3://wsi/slides/<slide>/*.dcm
 
 | Endpoint | Returns |
 |---|---|
+| `POST /api/login`, `POST /api/logout`, `GET /api/me` | Start / end a session, current user (everything else needs a session) |
 | `GET /api/slides` | Slide ids found in the bucket |
 | `GET /api/slides/{id}` | Size, pyramid levels, resolution (µm/px), scanner, ICC profile |
 | `GET /api/slides/{id}/thumbnail?size=512` | Thumbnail JPEG |
@@ -167,14 +171,17 @@ pnpm lint && pnpm build                                      # from the repo roo
 apps/viewer/                 React + OpenLayers frontend
   src/viewer/slideSource.ts    DICOM pyramid → OpenLayers tile grid, projection, view
   src/viewer/annotations.ts    GeoJSON conversion, measurements, styles
-  src/components/              SlideViewer, Toolbar, SlideList, InfoPanel, AnnotationPanel
+  src/components/              SlideViewer, Toolbar, SlideList, InfoPanel, AnnotationPanel, LoginPage
+  src/AuthGate.tsx             shows the login page until there is a session
   src/useAnnotationSync.ts     load and autosave annotations
 services/tile-server/        FastAPI tile server
   app/main.py                  routes
+  app/auth.py                  password hashing and session cookies
+  app/annotations.py           strict GeoJSON validation of saved annotations
   app/tissue.py                tissue detection (Otsu)
   app/slides.py                wsidicom: slide cache, tiles, metadata, ICC profile
   app/storage.py               S3 access (fsspec)
-  app/seed.py                  downloads test slides into the bucket
+  app/seed.py                  downloads test slides (SHA-256 checked) into the bucket
 docker-compose.yml           seaweedfs + seed + tile-server + viewer
 ```
 
@@ -187,7 +194,8 @@ docker-compose.yml           seaweedfs + seed + tile-server + viewer
 - **Annotations:** move to PostgreSQL (with history and users), add freehand drawing and import/export.
 - **AI:** nuclei segmentation (e.g. CellViT++ or StarDist) and artefact detection (GrandQC) as
   reviewable annotations, running in a separate GPU worker so inference never slows down tile serving.
-- **Standards:** DICOMweb (WADO-RS) as a second slide source; authentication and an audit log.
+- **Standards:** DICOMweb (WADO-RS) as a second slide source; an audit log; multiple users and roles
+  (e.g. via the hospital's identity provider) instead of the single account.
 
 ## Test data
 
