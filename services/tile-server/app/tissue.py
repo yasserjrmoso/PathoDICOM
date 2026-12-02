@@ -15,7 +15,8 @@ import cv2
 import numpy as np
 from wsidicom import WsiDicom
 
-SOURCE = "tissue-detector-otsu"  # Tissue: name saved on each result, so the viewer knows who made it
+# Tissue: name saved on each result, so the viewer knows who made it
+SOURCE = "tissue-detector-otsu"
 THUMBNAIL_SIZE = 1024  # Tissue: work on a small image (~1024 px), fast and good enough for outlines
 # Otsu splits the histogram into two groups. On strongly stained slides those become
 # "dark tissue" vs "pale tissue + glass", so the threshold is capped to keep pale tissue.
