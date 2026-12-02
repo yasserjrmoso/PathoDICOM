@@ -3,6 +3,7 @@ import type Geometry from "ol/geom/Geometry";
 import type VectorSource from "ol/source/Vector";
 import { useEffect, useState } from "react";
 import { annotationProps, measure } from "../viewer/annotations";
+import { DRAW_TOOLS } from "../viewer/drawTools";
 
 /** Re-render whenever the annotation source changes. */
 function useFeatures(source: VectorSource): Feature<Geometry>[] {
@@ -28,7 +29,10 @@ interface Props {
   onFocus(id: string): void;
 }
 
-const KIND_ICON: Record<string, string> = { point: "•", line: "╱", rectangle: "▭", polygon: "⬠" };
+// kinds come from saved data, so look them up safely (unknown kinds get "?")
+const KIND_ICON: Record<string, string> = Object.fromEntries(
+  Object.entries(DRAW_TOOLS).map(([kind, tool]) => [kind, tool.icon]),
+);
 
 export function AnnotationPanel({ source, mpp, selectedId, onSelect, onFocus }: Props) {
   const features = useFeatures(source);

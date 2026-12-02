@@ -1,13 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { DRAW_TOOLS, type AnnotationKind } from "../viewer/drawTools";
 import type { ToolMode } from "./SlideViewer";
 
 export const TOOLS: { mode: ToolMode; label: string; icon: string; key: string }[] = [
   { mode: "pan", label: "Pan", icon: "✋", key: "v" },
   { mode: "select", label: "Select / edit", icon: "⬚", key: "s" },
-  { mode: "point", label: "Point", icon: "•", key: "p" },
-  { mode: "line", label: "Line / ruler", icon: "╱", key: "l" },
-  { mode: "rectangle", label: "Rectangle", icon: "▭", key: "r" },
-  { mode: "polygon", label: "Polygon", icon: "⬠", key: "g" },
+  // one button per drawing tool, in the order of DRAW_TOOLS
+  ...(Object.keys(DRAW_TOOLS) as AnnotationKind[]).map((kind) => ({ mode: kind, ...DRAW_TOOLS[kind] })),
 ];
 
 interface Props {
@@ -27,46 +26,41 @@ const STATUS_TEXT = {
   error: "Save failed — retrying on next change",
 };
 
+/** Two groups: what the mouse does on the slide, and actions on the whole slide. */
 export function Toolbar({ mode, onModeChange, icc, onIccChange, detecting, onDetectTissue, saveStatus }: Props) {
   return (
-    <div className="toolbar" role="toolbar" aria-label="Annotation tools">
-      {TOOLS.map((tool) => (
-        <button
-          key={tool.mode}
-          className={tool.mode === mode ? "tool active" : "tool"}
-          onClick={() => onModeChange(tool.mode)}
-          title={`${tool.label} (${tool.key.toUpperCase()})`}
-          aria-pressed={tool.mode === mode}
-        >
-          <span className="tool-icon" aria-hidden>
-            {tool.icon}
-          </span>
-          <span className="tool-label">{tool.label}</span>
-        </button>
-      ))}
-      <button
-        className={icc ? "tool active" : "tool"}
-        onClick={() => onIccChange(!icc)}
-        title="Colour correction with the slide's ICC profile (C)"
-        aria-pressed={icc}
-      >
-        <span className="tool-icon" aria-hidden>
-          ◐
-        </span>
-        <span className="tool-label">ICC colour</span>
-      </button>
-      <button
-        className="tool"
-        onClick={onDetectTissue}
-        disabled={detecting}
-        title="Outline the tissue automatically (Otsu threshold); replaces the previous result"
-      >
-        <span className="tool-icon" aria-hidden>
-          ⬡
-        </span>
-        <span className="tool-label">{detecting ? "Detecting…" : "Detect tissue"}</span>
-      </button>
-      <CopyLinkButton />
+    <div className="toolbar">
+      <div className="tool-group" role="toolbar" aria-label="Annotation tools">
+        {TOOLS.map((tool) => (
+          <ToolButton
+            key={tool.mode}
+            icon={tool.icon}
+            label={tool.label}
+            title={`${tool.label} (${tool.key.toUpperCase()})`}
+            active={tool.mode === mode}
+            onClick={() => onModeChange(tool.mode)}
+          />
+        ))}
+      </div>
+
+      <div className="tool-group" role="toolbar" aria-label="Slide actions">
+        <ToolButton
+          icon="◐"
+          label="ICC colour"
+          title="Colour correction with the slide's ICC profile (C)"
+          active={icc}
+          onClick={() => onIccChange(!icc)}
+        />
+        <ToolButton
+          icon="⬡"
+          label={detecting ? "Detecting…" : "Detect tissue"}
+          title="Outline the tissue automatically (Otsu threshold); replaces the previous result"
+          disabled={detecting}
+          onClick={onDetectTissue}
+        />
+        <CopyLinkButton />
+      </div>
+
       <span className={`save-status ${saveStatus}`} role="status">
         {STATUS_TEXT[saveStatus]}
       </span>
@@ -74,20 +68,50 @@ export function Toolbar({ mode, onModeChange, icc, onIccChange, detecting, onDet
   );
 }
 
+interface ToolButtonProps {
+  icon: string;
+  label: string;
+  title: string;
+  /** on/off buttons (tools, toggles); leave out for one-off actions */
+  active?: boolean;
+  disabled?: boolean;
+  onClick(): void;
+}
+
+function ToolButton({ icon, label, title, active, disabled, onClick }: ToolButtonProps) {
+  return (
+    <button
+      className={active ? "tool active" : "tool"}
+      onClick={onClick}
+      title={title}
+      aria-pressed={active}
+      disabled={disabled}
+    >
+      <span className="tool-icon" aria-hidden>
+        {icon}
+      </span>
+      <span className="tool-label">{label}</span>
+    </button>
+  );
+}
+
 /** Copies the address bar, which always holds the current slide and view (see viewer/link.ts). */
 function CopyLinkButton() {
   const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    await navigator.clipboard.writeText(window.location.href);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  };
+
+  // show "Link copied" for a moment; the cleanup stops the timer if the button goes away
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
   return (
-    <button className="tool" onClick={copy} title="Copy a link to exactly this view">
-      <span className="tool-icon" aria-hidden>
-        🔗
-      </span>
-      <span className="tool-label">{copied ? "Link copied" : "Copy link"}</span>
-    </button>
+    <ToolButton
+      icon="🔗"
+      label={copied ? "Link copied" : "Copy link"}
+      title="Copy a link to exactly this view"
+      onClick={() => navigator.clipboard.writeText(window.location.href).then(() => setCopied(true))}
+    />
   );
 }

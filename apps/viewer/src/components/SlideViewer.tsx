@@ -12,7 +12,7 @@ import {
 } from "ol/control";
 import type Feature from "ol/Feature";
 import type Geometry from "ol/geom/Geometry";
-import Draw, { createBox } from "ol/interaction/Draw";
+import type Draw from "ol/interaction/Draw";
 import Modify from "ol/interaction/Modify";
 import Select from "ol/interaction/Select";
 import type TileLayer from "ol/layer/Tile";
@@ -24,7 +24,8 @@ import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "reac
 import type { SlideInfo } from "../api";
 import { MagnificationBar } from "./MagnificationBar";
 import { readHash, writeHash, type LinkedView } from "../viewer/link";
-import { annotationStyle, initAnnotation, selectedStyle, type AnnotationKind } from "../viewer/annotations";
+import { annotationStyle, initAnnotation, selectedStyle } from "../viewer/annotations";
+import { createDrawInteraction, type AnnotationKind } from "../viewer/drawTools";
 import {
   createProjection,
   createSlideLayer,
@@ -51,13 +52,6 @@ interface Props {
   onSelect(id: string | null): void;
   ref?: Ref<SlideViewerHandle>;
 }
-
-const DRAW_TYPES = {
-  point: "Point",
-  line: "LineString",
-  polygon: "Polygon",
-  rectangle: "Circle", // a "circle" drawn with createBox() is an axis-aligned rectangle
-} as const;
 
 /** Size of the overview map in CSS pixels; keep in sync with styles.css. */
 const OVERVIEW_SIZE = [200, 160] as const;
@@ -200,12 +194,7 @@ export function SlideViewer({ info, annotations, mode, icc, selectedId, onSelect
       });
       added.push(select, modify);
     } else if (mode !== "pan") {
-      const draw = new Draw({
-        source: annotations,
-        type: DRAW_TYPES[mode],
-        geometryFunction: mode === "rectangle" ? createBox() : undefined,
-        stopClick: true,
-      });
+      const draw = createDrawInteraction(mode, annotations);
       draw.on("drawend", (event) => {
         initAnnotation(event.feature as Feature<Geometry>, mode);
         onSelectRef.current(String(event.feature.getId()));

@@ -15,7 +15,8 @@ zooming, panning, an overview map, and annotations.
 - **Navigation:** mouse-wheel and slider zoom, drag to pan, overview map, fit-to-slide, full screen, a scale bar in µm/mm and the cursor position in slide pixels.
 - **Magnification:** current magnification and 1×–40× presets, computed from the slide's µm/px
   (40× ≈ 0.25 µm per screen pixel); marked *digital* when zoomed in beyond the scanned resolution.
-- **Annotations:** point, line (ruler), rectangle and polygon tools; select, edit vertices, label and delete; length and area measurements; autosaved to S3 as GeoJSON.
+- **Annotations:** point, line (ruler), rectangle, polygon and freehand tools (freehand outlines are
+  simplified to about one screen pixel when drawing ends); select, edit vertices, label and delete; length and area measurements; autosaved to S3 as GeoJSON.
 - **Colour correction:** tiles are converted from the scanner's embedded ICC profile to sRGB; toggle it (`C`) to compare with the raw colours.
 - **Tissue detection:** one click outlines the tissue (Otsu threshold on the thumbnail); results are
   saved as annotations marked `source: tissue-detector-otsu` and drawn in green, so they can be reviewed and edited.
@@ -164,7 +165,7 @@ pnpm lint && pnpm build                                      # from the repo roo
 |---|---|
 | `V` | Pan |
 | `S` | Select / edit |
-| `P` / `L` / `R` / `G` | Point / line / rectangle / polygon |
+| `P` / `L` / `R` / `G` / `F` | Point / line / rectangle / polygon / freehand |
 | `Delete` | Delete selected annotation |
 | `C` | ICC colour correction on / off |
 | `Esc` | Back to pan, clear selection |
@@ -174,6 +175,7 @@ pnpm lint && pnpm build                                      # from the repo roo
 ```
 apps/viewer/                 React + OpenLayers frontend
   src/viewer/slideSource.ts    DICOM pyramid → OpenLayers tile grid, projection, view
+  src/viewer/drawTools.ts      the drawing tools in one place (label, icon, key, how to draw)
   src/viewer/annotations.ts    GeoJSON conversion, measurements, styles
   src/components/              SlideViewer, Toolbar, MagnificationBar, SlideList, InfoPanel,
                                AnnotationPanel, LoginPage
@@ -197,7 +199,7 @@ docker-compose.yml           seaweedfs + seed + tile-server + viewer
   compiled to WebAssembly, or a WebGL lookup table), so tiles can be passed through untouched and
   the toggle needs no new requests. Also colour-correct the overview thumbnail.
 - **Performance:** pass already-JPEG tiles through without re-encoding; add a tile cache (Redis or CDN).
-- **Annotations:** move to PostgreSQL (with history and users), add freehand drawing and import/export.
+- **Annotations:** move to PostgreSQL (with history and users), add import/export and annotation classes.
 - **AI:** nuclei segmentation (e.g. CellViT++ or StarDist) and artefact detection (GrandQC) as
   reviewable annotations, running in a separate GPU worker so inference never slows down tile serving.
 - **Standards:** DICOMweb (WADO-RS) as a second slide source; an audit log; multiple users and roles

@@ -14,8 +14,7 @@ import Polygon from "ol/geom/Polygon";
 import VectorSource from "ol/source/Vector";
 import { Circle as CircleStyle, Fill, Stroke, Style, Text } from "ol/style";
 import type { AnnotationCollection, GeoJSONFeature } from "../api";
-
-export type AnnotationKind = "point" | "line" | "rectangle" | "polygon";
+import type { AnnotationKind } from "./drawTools";
 
 export interface AnnotationProps {
   label: string;

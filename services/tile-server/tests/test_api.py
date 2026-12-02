@@ -116,6 +116,11 @@ def test_viewer_shapes_are_accepted(client: TestClient, storage: Storage):
                 id="l1", geometry={"type": "LineString", "coordinates": [[0, 0], [5, 5]]}
             ),
             point_feature(id="r1", geometry={"type": "Polygon", "coordinates": [square]}),
+            point_feature(
+                id="f1",
+                geometry={"type": "Polygon", "coordinates": [square]},
+                properties={"label": "", "kind": "freehand"},
+            ),
         ],
     }
     assert client.put("/api/slides/s1/annotations", json=body).status_code == 200

@@ -46,7 +46,8 @@ Geometry = Annotated[Point | LineString | Polygon, Field(discriminator="type")]
 
 class Properties(Strict):
     label: str = Field("", max_length=200)
-    kind: Literal["point", "line", "rectangle", "polygon"] | None = None
+    # the viewer's drawing tools (apps/viewer/src/viewer/drawTools.ts)
+    kind: Literal["point", "line", "rectangle", "polygon", "freehand"] | None = None
     source: str = Field("human", max_length=100)
     author: str = Field("anonymous", max_length=100)
     createdAt: str | None = Field(None, max_length=40)
