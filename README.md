@@ -41,10 +41,30 @@ A web viewer for **DICOM whole-slide images** (WSIs).
 
 ## Quick start
 
-Requirements: Docker with Compose v2.23 or newer.
+Requirements: Docker with Compose v2.23 or newer, and openssl.
 
 ```bash
 git clone <this repo> && cd PathoDICOM
+./start.sh
+```
+
+[`start.sh`](start.sh) asks for a login password (press Enter to get a generated one), then:
+creates `.env` with random secrets and the password's hash, creates a self-signed HTTPS
+certificate, builds and starts the containers, and waits until the viewer answers. It prints the
+address and the login at the end. Running it again keeps the existing `.env` and certificate, so it
+also works as "start". Stop with `docker compose down`.
+
+**Login:**
+- **Username:** `admin` (set by `AUTH_USERNAME` in `.env`).
+- **Password:** the one you type when `start.sh` asks. If you press Enter instead, the script makes
+  one up and prints it; note it down, because only its hash is stored.
+- **Forgot it?** Delete `.env` and run `./start.sh` again to choose a new one. Slides and
+  annotations are kept: they live in a Docker volume, not in `.env`.
+
+<details>
+<summary>Manual setup (what start.sh does)</summary>
+
+```bash
 cp .env.example .env        # then change both S3 secrets and set up the login (below)
 ./scripts/make-dev-cert.sh  # self-signed HTTPS certificate for localhost
 docker compose up --build
@@ -53,6 +73,7 @@ docker compose up --build
 Login: the viewer has one account, set in `.env`. Fill in `AUTH_PASSWORD_HASH` with the output of
 `docker compose run --rm --no-deps tile-server python -m app.auth` (asks for the password) and
 `SESSION_SECRET` with `openssl rand -hex 32`. The tile server refuses to start without them.
+</details>
 
 Open **https://localhost:3000** and log in. The browser warns once about the self-signed
 certificate; accept it for localhost (or create a trusted one with `mkcert localhost`). On first start the `seed` job downloads two small test slides

@@ -91,6 +91,10 @@ services:
     depends_on:
       ollama:
         condition: service_healthy
+      # the slides (~150 MB) download first: sharing the line with this 3 GB download made
+      # them so slow that the slide server dropped the connections
+      seed:
+        condition: service_completed_successfully
     restart: "no"
 
   viewer:

@@ -61,7 +61,18 @@ ALL_SLIDES = {
 }
 
 
+# Slow or busy connections can drop in the middle of a download (seen while the 3 GB AI model
+# downloads at the same time). A dropped download is resumed where it stopped.
+DOWNLOAD_TIMEOUT_S = 60  # a connection that sends nothing for this long counts as dropped
+DOWNLOAD_ATTEMPTS = 5
+RETRY_WAIT_S = 5
+
+
 class ChecksumMismatch(Exception):
+    pass
+
+
+class IncompleteDownload(Exception):
     pass
 
 
@@ -69,21 +80,60 @@ def log(message: str) -> None:
     print(f"[seed] {message}", flush=True)
 
 
-def download(url: str, target: Path, expected_sha256: str) -> None:
-    """Download to target, hashing while writing; raise ChecksumMismatch if the hash differs."""
-    sha256 = hashlib.sha256()
-    with urllib.request.urlopen(url) as response, open(target, "wb") as out:
-        total = int(response.headers.get("Content-Length", 0))
-        done, last_pct = 0, -10
-        while chunk := response.read(1 << 20):
-            out.write(chunk)
-            sha256.update(chunk)
-            done += len(chunk)
-            if total:
+def _download_from(url: str, target: Path, start: int, total: int) -> None:
+    """One attempt: fetch the file from byte `start` on and append it to target.
+
+    Raises an OSError (e.g. ConnectionError, TimeoutError) if the connection drops.
+    """
+    # ask only for the missing part; on the first attempt (start = 0) ask for everything
+    headers = {"Range": f"bytes={start}-"} if start else {}
+    request = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(request, timeout=DOWNLOAD_TIMEOUT_S) as response:
+        if start and response.status != 206:  # 206 = partial content: the server can resume
+            log("  server cannot resume, starting again from the beginning")
+            start = 0
+        done, last_pct = start, -10
+        with open(target, "ab" if start else "wb") as out:  # append when resuming
+            while chunk := response.read(1 << 20):
+                out.write(chunk)
+                done += len(chunk)
                 pct = done * 100 // total
                 if pct >= last_pct + 10:
                     log(f"  {pct:3d}% of {total / 1e6:.0f} MB")
                     last_pct = pct
+    # a connection that is simply closed early ends the loop without an error: catch it here
+    if done < total:
+        raise ConnectionError(f"connection closed after {done / 1e6:.0f} of {total / 1e6:.0f} MB")
+
+
+def download(url: str, target: Path, expected_sha256: str, expected_size: int) -> None:
+    """Download url to target, resuming after dropped connections, then check the SHA-256.
+
+    Raises IncompleteDownload if the file is still incomplete after all attempts, and
+    ChecksumMismatch if the complete file is not the pinned one.
+    """
+    for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
+        have = target.stat().st_size if target.exists() else 0
+        if have >= expected_size:
+            break  # complete
+        try:
+            _download_from(url, target, have, expected_size)
+        except OSError as exc:  # dropped connection, timeout, network down, ...
+            log(f"  download interrupted ({exc}); attempt {attempt} of {DOWNLOAD_ATTEMPTS}")
+            if attempt < DOWNLOAD_ATTEMPTS:
+                time.sleep(RETRY_WAIT_S)
+
+    size = target.stat().st_size if target.exists() else 0
+    if size < expected_size:
+        raise IncompleteDownload(
+            f"only {size / 1e6:.0f} of {expected_size / 1e6:.0f} MB arrived "
+            f"after {DOWNLOAD_ATTEMPTS} attempts; check the internet connection and run again"
+        )
+    # the hash is computed over the finished file, so resumed downloads are checked too
+    sha256 = hashlib.sha256()
+    with open(target, "rb") as f:
+        while block := f.read(1 << 20):
+            sha256.update(block)
     if sha256.hexdigest() != expected_sha256:
         raise ChecksumMismatch(
             f"SHA-256 of {url} is {sha256.hexdigest()}, expected {expected_sha256}; not uploading"
@@ -93,7 +143,7 @@ def download(url: str, target: Path, expected_sha256: str) -> None:
 def seed_slide(storage: Storage, name: str) -> None:
     if name not in ALL_SLIDES:
         raise ValueError(f"unknown slide {name!r}: no pinned checksum (see --list)")
-    expected_sha256, _ = ALL_SLIDES[name]
+    expected_sha256, expected_size = ALL_SLIDES[name]
     if name in storage.list_slide_ids():
         log(f"{name}: already in bucket, skipping")
         return
@@ -102,7 +152,7 @@ def seed_slide(storage: Storage, name: str) -> None:
     with tempfile.TemporaryDirectory() as tmp:
         archive = Path(tmp) / f"{name}.zip"
         log(f"{name}: downloading {BASE_URL}{name}.zip")
-        download(f"{BASE_URL}{name}.zip", archive, expected_sha256)
+        download(f"{BASE_URL}{name}.zip", archive, expected_sha256, expected_size)
         log(f"{name}: checksum OK")
 
         with zipfile.ZipFile(archive) as zf:
