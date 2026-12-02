@@ -9,7 +9,8 @@ import { useAnnotationSync } from "./useAnnotationSync";
 import { fromGeoJSON } from "./viewer/annotations";
 import { readHash, writeHash } from "./viewer/link";
 
-const TISSUE_SOURCE = "tissue-detector-otsu"; // same name as on the server
+// Tissue: same name as on the server; marks annotations made by the detector
+const TISSUE_SOURCE = "tissue-detector-otsu";
 
 /** The open slide (and view, see viewer/link.ts) is kept in the URL so it can be shared. */
 const slideFromHash = () => readHash().slide;
@@ -32,7 +33,7 @@ export default function App({ username, onLogout }: Props) {
   const [mode, setMode] = useState<ToolMode>("pan");
   // ICC: on by default: true colours; switch off to compare with the raw scanner colours
   const [icc, setIcc] = useState(true);
-  const [detecting, setDetecting] = useState(false);
+  const [detecting, setDetecting] = useState(false); // Tissue: true while the server is working
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const viewerRef = useRef<SlideViewerHandle>(null);
   const { source, status, loadError } = useAnnotationSync(slideId);
@@ -101,11 +102,12 @@ export default function App({ username, onLogout }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [deleteSelected]);
 
+  // Tissue: runs when the "Detect tissue" button is clicked
   const detectTissue = useCallback(async () => {
     if (!slideId) return;
-    setDetecting(true);
+    setDetecting(true); // Tissue: button shows "Detecting…" and is disabled
     try {
-      const collection = await api.detectTissue(slideId);
+      const collection = await api.detectTissue(slideId); // Tissue: ask the server for the regions
       // replace the previous run instead of stacking duplicates; human annotations stay
       for (const feature of source.getFeatures()) {
         if (feature.get("source") === TISSUE_SOURCE) source.removeFeature(feature);
@@ -114,7 +116,7 @@ export default function App({ username, onLogout }: Props) {
     } catch (err) {
       window.alert(`Tissue detection failed: ${(err as Error).message}`);
     } finally {
-      setDetecting(false);
+      setDetecting(false); // Tissue: button is usable again (success or error)
     }
   }, [slideId, source]);
 
@@ -143,7 +145,7 @@ export default function App({ username, onLogout }: Props) {
           onModeChange={setMode}
           icc={icc} // ICC: toolbar button shows and changes the state
           onIccChange={setIcc}
-          detecting={detecting}
+          detecting={detecting} // Tissue: toolbar button and its click handler
           onDetectTissue={detectTissue}
           saveStatus={status}
         />

@@ -131,5 +131,6 @@ const aiStyle = makeStyle(AI_COLOR, 2, "rgba(57, 211, 83, 0.06)");
 
 /** Human annotations in cyan, machine-made ones in green, so they are easy to tell apart. */
 export const annotationStyle = (feature: Feature<Geometry> | import("ol/render/Feature").default) =>
+  // Tissue: detected regions have source "tissue-detector-otsu", so they are drawn green
   (feature.get("source") && feature.get("source") !== "human" ? aiStyle : humanStyle)(feature);
 export const selectedStyle = makeStyle(SELECTED, 3);

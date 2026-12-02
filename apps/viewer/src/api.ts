@@ -79,7 +79,7 @@ export const api = {
   logout: () => postJson<unknown>("/logout"),
   listSlides: () => request<SlideSummary[]>("/slides"),
   getSlide: (id: string) => request<SlideInfo>(slidePath(id)),
-  /** tissue regions found on the server (Otsu); not saved until added to the annotations */
+  /** Tissue: ask the server to find the tissue (Otsu); not saved until added to the annotations */
   detectTissue: (id: string) => request<AnnotationCollection>(`${slidePath(id)}/tissue`),
   /** description of a region (level-0 px) by the local vision model; slow on CPU */
   explainRegion: (id: string, region: { x: number; y: number; width: number; height: number }) =>

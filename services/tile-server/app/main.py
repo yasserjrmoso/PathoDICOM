@@ -198,6 +198,7 @@ def get_tile(
 @router.get("/slides/{slide_id}/tissue")
 def get_tissue(slide: WsiDicom = Depends(get_slide)) -> dict[str, Any]:
     """Tissue regions found by Otsu thresholding; the viewer adds them as annotations."""
+    # Tissue: only returns the regions; nothing is saved here
     return {"type": "FeatureCollection", "features": detect_tissue(slide)}
 
 

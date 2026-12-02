@@ -14,8 +14,8 @@ interface Props {
   onModeChange(mode: ToolMode): void;
   icc: boolean; // ICC: is colour correction on?
   onIccChange(icc: boolean): void; // ICC: called when the button is clicked
-  detecting: boolean;
-  onDetectTissue(): void;
+  detecting: boolean; // Tissue: is detection running?
+  onDetectTissue(): void; // Tissue: called when the button is clicked
   saveStatus: "idle" | "saving" | "saved" | "error";
 }
 
@@ -52,6 +52,7 @@ export function Toolbar({ mode, onModeChange, icc, onIccChange, detecting, onDet
           active={icc}
           onClick={() => onIccChange(!icc)}
         />
+        {/* Tissue: "Detect tissue" button, disabled while detection runs */}
         <ToolButton
           icon="⬡"
           label={detecting ? "Detecting…" : "Detect tissue"}
