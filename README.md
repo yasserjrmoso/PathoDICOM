@@ -1,7 +1,6 @@
 # PathoDICOM
 
-A web viewer for **DICOM whole-slide images** (WSIs) stored in **S3-compatible object storage**, with
-zooming, panning, an overview map, and annotations.
+A web viewer for **DICOM whole-slide images** (WSIs).
 
 ![PathoDICOM viewer showing a vessel slide with detected tissue outlines (green) and a measured ruler annotation](docs/screenshot.png)
 
@@ -170,40 +169,6 @@ pnpm lint && pnpm build                                      # from the repo roo
 | `C` | ICC colour correction on / off |
 | `Esc` | Back to pan, clear selection |
 
-## Project structure
-
-```
-apps/viewer/                 React + OpenLayers frontend
-  src/viewer/slideSource.ts    DICOM pyramid → OpenLayers tile grid, projection, view
-  src/viewer/drawTools.ts      the drawing tools in one place (label, icon, key, how to draw)
-  src/viewer/annotations.ts    GeoJSON conversion, measurements, styles
-  src/components/              SlideViewer, Toolbar, MagnificationBar, SlideList, InfoPanel,
-                               AnnotationPanel, LoginPage
-  src/AuthGate.tsx             shows the login page until there is a session
-  src/viewer/link.ts           shareable links: slide and view in the URL hash
-  src/useAnnotationSync.ts     load and autosave annotations
-services/tile-server/        FastAPI tile server
-  app/main.py                  routes
-  app/auth.py                  password hashing and session cookies
-  app/annotations.py           strict GeoJSON validation of saved annotations
-  app/tissue.py                tissue detection (Otsu)
-  app/slides.py                wsidicom: slide cache, tiles, metadata, ICC profile
-  app/storage.py               S3 access (fsspec)
-  app/seed.py                  downloads test slides (SHA-256 checked) into the bucket
-docker-compose.yml           seaweedfs + seed + tile-server + viewer
-```
-
-## Roadmap
-
-- **Colour management:** move the ICC → sRGB conversion from the server into the browser (LittleCMS
-  compiled to WebAssembly, or a WebGL lookup table), so tiles can be passed through untouched and
-  the toggle needs no new requests. Also colour-correct the overview thumbnail.
-- **Performance:** pass already-JPEG tiles through without re-encoding; add a tile cache (Redis or CDN).
-- **Annotations:** move to PostgreSQL (with history and users), add import/export and annotation classes.
-- **AI:** nuclei segmentation (e.g. CellViT++ or StarDist) and artefact detection (GrandQC) as
-  reviewable annotations, running in a separate GPU worker so inference never slows down tile serving.
-- **Standards:** DICOMweb (WADO-RS) as a second slide source; an audit log; multiple users and roles
-  (e.g. via the hospital's identity provider) instead of the single account.
 
 ## Test data
 
