@@ -3,7 +3,7 @@ import type Geometry from "ol/geom/Geometry";
 import type VectorSource from "ol/source/Vector";
 import { useEffect, useState } from "react";
 import { api } from "../api";
-import { annotationProps, measure } from "../viewer/annotations";
+import { annotationProps, downloadGeoJSON, importGeoJSON, measure } from "../viewer/annotations";
 import { DRAW_TOOLS } from "../viewer/drawTools";
 
 /** Re-render whenever the annotation source changes. */
@@ -73,6 +73,17 @@ export function AnnotationPanel({ slideId, source, mpp, selectedId, onSelect, on
       setExplanation({ id, error: (err as Error).message });
     }
   };
+  // Import: read the chosen file, clean it and add its annotations (autosaved, can be undone)
+  const importFile = async (file: File) => {
+    try {
+      const imported = importGeoJSON(JSON.parse(await file.text()));
+      source.addFeatures(imported);
+      window.alert(`Imported ${imported.length} annotation(s) from ${file.name}.`);
+    } catch (err) {
+      window.alert(`Could not import ${file.name}: ${(err as Error).message}`);
+    }
+  };
+
   const sorted = [...features].sort((a, b) =>
     String(annotationProps(a).createdAt).localeCompare(String(annotationProps(b).createdAt)),
   );
@@ -82,6 +93,30 @@ export function AnnotationPanel({ slideId, source, mpp, selectedId, onSelect, on
       <h2>
         Annotations <span className="count">{features.length}</span>
       </h2>
+      <div className="annotation-actions">
+        {/* Export: download all annotations of this slide as a GeoJSON file */}
+        <button
+          disabled={features.length === 0}
+          onClick={() => downloadGeoJSON(source, `${slideId}.geojson`)}
+          title="Download the annotations as GeoJSON (e.g. for QuPath)"
+        >
+          Export
+        </button>
+        {/* Import: the label wraps a hidden file input, so clicking the label opens the file picker */}
+        <label className="button" title="Add annotations from a GeoJSON file">
+          Import
+          <input
+            type="file"
+            accept=".geojson,.json,application/geo+json,application/json"
+            hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void importFile(file);
+              e.target.value = ""; // so the same file can be chosen again
+            }}
+          />
+        </label>
+      </div>
       {features.length === 0 && (
         <p className="muted">Pick a drawing tool above the slide to add annotations.</p>
       )}

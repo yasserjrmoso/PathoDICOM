@@ -1,4 +1,4 @@
-// Tests for annotations.ts: the y-axis flip between OpenLayers and GeoJSON, and measurements.
+// Tests for annotations.ts: the y-axis flip between OpenLayers and GeoJSON, measurements and import.
 import Feature from "ol/Feature";
 import LineString from "ol/geom/LineString";
 import Point from "ol/geom/Point";
@@ -6,7 +6,7 @@ import Polygon from "ol/geom/Polygon";
 import VectorSource from "ol/source/Vector";
 import { describe, expect, it } from "vitest";
 import type { AnnotationCollection } from "../api";
-import { fromGeoJSON, measure, toGeoJSON } from "./annotations";
+import { fromGeoJSON, importGeoJSON, measure, toGeoJSON } from "./annotations";
 
 describe("GeoJSON conversion", () => {
   it("flips y when saving (OpenLayers y up -> GeoJSON y down)", () => {
@@ -80,5 +80,59 @@ describe("measure", () => {
   it("measures the area of a polygon", () => {
     const square = new Polygon([[[0, 0], [400, 0], [400, 400], [0, 400], [0, 0]]]); // 100 µm x 100 µm
     expect(measure(square, 0.25)).toBe("10000 µm²");
+  });
+});
+
+describe("importGeoJSON", () => {
+  it("rejects files that are not a FeatureCollection", () => {
+    expect(() => importGeoJSON({ type: "Feature" })).toThrow("Not a GeoJSON FeatureCollection");
+    expect(() => importGeoJSON(null)).toThrow();
+  });
+
+  it("keeps points, lines and polygons and skips other shapes", () => {
+    const features = importGeoJSON({
+      type: "FeatureCollection",
+      features: [
+        { type: "Feature", geometry: { type: "Point", coordinates: [1, 2] }, properties: {} },
+        { type: "Feature", geometry: { type: "LineString", coordinates: [[0, 0], [5, 5]] }, properties: {} },
+        { type: "Feature", geometry: { type: "MultiPolygon", coordinates: [] }, properties: {} },
+        { type: "Feature", geometry: null, properties: {} },
+      ],
+    });
+
+    expect(features.map((f) => f.get("kind"))).toEqual(["point", "line"]);
+  });
+
+  it("cleans the properties so the server accepts them", () => {
+    const [feature] = importGeoJSON({
+      type: "FeatureCollection",
+      features: [
+        {
+          type: "Feature",
+          id: "from-qupath",
+          geometry: { type: "Point", coordinates: [1, 2] },
+          properties: { name: "Mitosis", objectType: "annotation", classification: { name: "Tumor" } },
+        },
+      ],
+    });
+
+    expect(feature.get("label")).toBe("Mitosis"); // QuPath's "name" becomes our label
+    expect(feature.get("objectType")).toBeUndefined(); // unknown properties are dropped
+    expect(feature.get("source")).toBe("human");
+    expect(feature.getId()).not.toBe("from-qupath"); // always a new id
+  });
+
+  it("keeps our own kind and only the outer outline of a polygon", () => {
+    const outer = [[0, 0], [10, 0], [10, 10], [0, 0]];
+    const hole = [[2, 2], [3, 2], [3, 3], [2, 2]];
+    const [feature] = importGeoJSON({
+      type: "FeatureCollection",
+      features: [
+        { type: "Feature", geometry: { type: "Polygon", coordinates: [outer, hole] }, properties: { kind: "rectangle" } },
+      ],
+    });
+
+    expect(feature.get("kind")).toBe("rectangle");
+    expect((feature.getGeometry() as Polygon).getCoordinates()).toHaveLength(1);
   });
 });

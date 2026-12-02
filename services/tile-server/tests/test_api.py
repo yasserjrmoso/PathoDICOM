@@ -162,6 +162,22 @@ def test_tile_and_thumbnail_are_jpeg(slide_client: TestClient):
     assert Image.open(io.BytesIO(thumb.content)).format == "JPEG"
 
 
+def test_label_and_overview_match_slide_info(slide_client: TestClient):
+    info = slide_client.get("/api/slides/sample").json()
+    for kind, present in (("label", info["has_label"]), ("overview", info["has_overview"])):
+        response = slide_client.get(f"/api/slides/sample/{kind}.jpg?size=128")
+        if present:
+            image = Image.open(io.BytesIO(response.content))
+            assert image.format == "JPEG"
+            assert max(image.size) <= 128
+        else:
+            assert response.status_code == 404
+
+
+def test_unknown_associated_image_is_rejected(slide_client: TestClient):
+    assert slide_client.get("/api/slides/sample/macro.jpg").status_code == 422
+
+
 def test_tile_out_of_bounds_is_404(slide_client: TestClient):
     assert slide_client.get("/api/slides/sample/tiles/0/99999/99999.jpg").status_code == 404
 

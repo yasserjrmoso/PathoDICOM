@@ -16,6 +16,11 @@ A web viewer for **DICOM whole-slide images** (WSIs).
   (40× ≈ 0.25 µm per screen pixel); marked *digital* when zoomed in beyond the scanned resolution.
 - **Annotations:** point, line (ruler), rectangle, polygon and freehand tools (freehand outlines are
   simplified to about one screen pixel when drawing ends); select, edit vertices, label and delete; length and area measurements; autosaved to S3 as GeoJSON.
+- **Undo:** `Ctrl+Z` or the **Undo** button takes back the last annotation change (drawing, editing,
+  deleting, importing, tissue detection), up to 50 steps per slide.
+- **Export / import:** download a slide's annotations as a GeoJSON file, or add annotations from one
+  (e.g. exported from QuPath). Imported files are cleaned first: points, lines and polygons are kept,
+  other shapes are skipped, and only known properties are copied.
 - **Colour correction:** tiles are converted from the scanner's embedded ICC profile to sRGB; toggle it (`C`) to compare with the raw colours.
 - **Tissue detection:** one click outlines the tissue (Otsu threshold on the thumbnail); results are
   saved as annotations marked `source: tissue-detector-otsu` and drawn in green, so they can be reviewed and edited.
@@ -25,6 +30,8 @@ A web viewer for **DICOM whole-slide images** (WSIs).
   CPU, so no image leaves the machine and no API key is needed. Answers take about 1–2 minutes on a CPU and are
   descriptions for teaching, not diagnoses.
 - **Slide metadata:** size, resolution, pyramid levels, scanner, and the embedded ICC colour profile.
+- **Label and overview images:** the scanner's photos of the glass slide's label (to check it is
+  the right case) and of the whole glass, shown in the info panel when the slide has them.
 - **Shareable links:** the URL always holds the open slide and the visible area
   (`#slide=<id>&x=<x>&y=<y>&res=<zoom>`, centre in slide pixels); **Copy link** shares exactly what
   you see, e.g. a region for students. Opening the link restores that view.
@@ -95,6 +102,7 @@ SeaweedFS (S3 API) ── s3://wsi/slides/<slide>/*.dcm
 | `GET /api/slides` | Slide ids found in the bucket |
 | `GET /api/slides/{id}` | Size, pyramid levels, resolution (µm/px), scanner, ICC profile |
 | `GET /api/slides/{id}/thumbnail?size=512` | Thumbnail JPEG |
+| `GET /api/slides/{id}/label.jpg`, `/overview.jpg` (`?size=512`) | Photo of the label / the whole glass slide (404 if the slide has none) |
 | `GET /api/slides/{id}/tiles/{level}/{x}/{y}.jpg` | One tile (`?icc=true`: colour-corrected to sRGB) |
 | `GET /api/slides/{id}/tissue` | Detected tissue regions (GeoJSON, not saved) |
 | `POST /api/slides/{id}/explain` | `{x, y, width, height}` in level-0 px → `{text, model}` from the local vision model |
@@ -139,6 +147,11 @@ Interactive docs are at `/docs` on the tile server (http://localhost:8000/docs d
   trained on histology: they describe what they see but can be wrong, so the answer is labelled
   as AI-generated and is not saved. Pathology-specific models (e.g. CONCH, PathChat) or a GPU
   would be the next step; the model is one setting (`OLLAMA_MODEL`).
+- **Undo with snapshots.** Before each change the viewer keeps a GeoJSON copy of the slide's
+  annotations; undo puts the last copy back, and autosave stores it. Copies are simpler than
+  recording every kind of edit and its inverse, and a few hundred annotations are small. Changes
+  less than 0.5 s apart count as one step, so dragging a vertex or typing a label is undone at once.
+  The history lives in the browser tab only (no redo).
 - **Tiles re-encoded as JPEG.** JPEG 2000 can't be shown by browsers, so tiles are decoded and
   re-encoded. Already-JPEG tiles could be passed through untouched (see the [roadmap](#roadmap)).
 
@@ -146,9 +159,8 @@ Interactive docs are at `/docs` on the tile server (http://localhost:8000/docs d
 
 Next steps, roughly in order:
 
-- **Label and overview images.** The tile server already reports whether a slide has them
-  (`has_label`, `has_overview`); show them in the info panel. Labels can carry patient data, so
-  they should only be shown to users who may see it.
+- **Hide labels by role.** Labels can carry patient data (name, date of birth); with users and
+  roles (below), only users who may see that data should get them, e.g. not students.
 - **Pass JPEG tiles through.** Send already-JPEG tiles without decoding and re-encoding them
   (`read_encoded_tile`), and move ICC correction into the browser (LittleCMS compiled to
   WebAssembly). This saves server CPU and keeps the original image quality.
@@ -202,6 +214,7 @@ pnpm lint && pnpm test && pnpm build                         # from the repo roo
 | `S` | Select / edit |
 | `P` / `L` / `R` / `G` / `F` | Point / line / rectangle / polygon / freehand |
 | `Delete` | Delete selected annotation |
+| `Ctrl+Z` | Undo the last annotation change |
 | `C` | ICC colour correction on / off |
 | `Esc` | Back to pan, clear selection |
 

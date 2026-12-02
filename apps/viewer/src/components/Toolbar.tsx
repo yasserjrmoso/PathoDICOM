@@ -16,6 +16,8 @@ interface Props {
   onIccChange(icc: boolean): void; // ICC: called when the button is clicked
   detecting: boolean; // Tissue: is detection running?
   onDetectTissue(): void; // Tissue: called when the button is clicked
+  canUndo: boolean; // Undo: is there a change to undo?
+  onUndo(): void; // Undo: called when the button is clicked
   saveStatus: "idle" | "saving" | "saved" | "error";
 }
 
@@ -27,7 +29,17 @@ const STATUS_TEXT = {
 };
 
 /** Two groups: what the mouse does on the slide, and actions on the whole slide. */
-export function Toolbar({ mode, onModeChange, icc, onIccChange, detecting, onDetectTissue, saveStatus }: Props) {
+export function Toolbar({
+  mode,
+  onModeChange,
+  icc,
+  onIccChange,
+  detecting,
+  onDetectTissue,
+  canUndo,
+  onUndo,
+  saveStatus,
+}: Props) {
   return (
     <div className="toolbar">
       <div className="tool-group" role="toolbar" aria-label="Annotation tools">
@@ -41,6 +53,8 @@ export function Toolbar({ mode, onModeChange, icc, onIccChange, detecting, onDet
             onClick={() => onModeChange(tool.mode)}
           />
         ))}
+        {/* Undo: takes back the last annotation change (drawing, editing, deleting, importing) */}
+        <ToolButton icon="↶" label="Undo" title="Undo the last annotation change (Ctrl+Z)" disabled={!canUndo} onClick={onUndo} />
       </div>
 
       <div className="tool-group" role="toolbar" aria-label="Slide actions">

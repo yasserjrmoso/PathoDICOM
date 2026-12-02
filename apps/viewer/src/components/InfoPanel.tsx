@@ -1,4 +1,4 @@
-import type { SlideInfo } from "../api";
+import { api, type SlideInfo } from "../api";
 
 function formatBytes(bytes?: number): string {
   if (!bytes) return "";
@@ -31,6 +31,19 @@ export function InfoPanel({ info }: { info: SlideInfo }) {
             : "none"}
         </dd>
       </dl>
+      {/* photos the scanner took of the glass slide; shown only if the slide has them */}
+      {info.has_label && (
+        <figure className="associated">
+          <img src={api.associatedImageUrl(info.id, "label")} alt="Slide label" loading="lazy" />
+          <figcaption>Label</figcaption>
+        </figure>
+      )}
+      {info.has_overview && (
+        <figure className="associated">
+          <img src={api.associatedImageUrl(info.id, "overview")} alt="Whole glass slide" loading="lazy" />
+          <figcaption>Overview</figcaption>
+        </figure>
+      )}
     </section>
   );
 }

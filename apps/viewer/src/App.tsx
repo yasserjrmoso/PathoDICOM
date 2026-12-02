@@ -36,7 +36,13 @@ export default function App({ username, onLogout }: Props) {
   const [detecting, setDetecting] = useState(false); // Tissue: true while the server is working
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const viewerRef = useRef<SlideViewerHandle>(null);
-  const { source, status, loadError } = useAnnotationSync(slideId);
+  const { source, status, loadError, canUndo, undo } = useAnnotationSync(slideId);
+
+  // Undo: the selected annotation may not exist any more afterwards, so clear the selection
+  const undoLastChange = useCallback(() => {
+    undo();
+    setSelectedId(null);
+  }, [undo]);
 
   // slide list; open the first slide if none is in the URL
   useEffect(() => {
@@ -85,7 +91,14 @@ export default function App({ username, onLogout }: Props) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
-      if (target.closest("input, textarea, select") || event.ctrlKey || event.metaKey) return;
+      if (target.closest("input, textarea, select")) return;
+      // Undo: Ctrl+Z (Cmd+Z on a Mac); inside a text field it still undoes the typing instead
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z" && !event.shiftKey) {
+        event.preventDefault();
+        undoLastChange();
+        return;
+      }
+      if (event.ctrlKey || event.metaKey) return;
       if (event.key === "Delete" || event.key === "Backspace") {
         deleteSelected();
       } else if (event.key === "Escape") {
@@ -100,7 +113,7 @@ export default function App({ username, onLogout }: Props) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [deleteSelected]);
+  }, [deleteSelected, undoLastChange]);
 
   // Tissue: runs when the "Detect tissue" button is clicked
   const detectTissue = useCallback(async () => {
@@ -147,6 +160,8 @@ export default function App({ username, onLogout }: Props) {
           onIccChange={setIcc}
           detecting={detecting} // Tissue: toolbar button and its click handler
           onDetectTissue={detectTissue}
+          canUndo={canUndo} // Undo: button is disabled when there is nothing to undo
+          onUndo={undoLastChange}
           saveStatus={status}
         />
         {infoError && <p className="error overlay">Could not open slide: {infoError}</p>}

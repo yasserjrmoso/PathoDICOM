@@ -7,7 +7,9 @@ Endpoints (all under /api). Everything except health, login and logout needs a s
     GET  /me                                       the logged-in user
     GET  /slides                                   list of slide ids in the bucket
     GET  /slides/{id}                              pyramid + metadata
-    GET  /slides/{id}/thumbnail?size=512           overview image
+    GET  /slides/{id}/thumbnail?size=512           small image of the whole scanned area
+    GET  /slides/{id}/label.jpg?size=512           photo of the glass slide's label (404 if none)
+    GET  /slides/{id}/overview.jpg?size=512        photo of the whole glass slide (404 if none)
     GET  /slides/{id}/tiles/{level}/{x}/{y}.jpg    one tile (?icc=true: colour-corrected to sRGB)
     GET  /slides/{id}/tissue                       detected tissue regions (GeoJSON, not saved)
     POST /slides/{id}/explain                      {x, y, width, height} -> description by a
@@ -18,7 +20,7 @@ Endpoints (all under /api). Everything except health, login and logout needs a s
 
 import hmac
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -32,7 +34,14 @@ from . import auth
 from .annotations import FeatureCollection
 from .config import Settings, get_settings
 from .explain import ModelUnavailable, describe_image, read_region_jpeg
-from .slides import SlideCache, SlideNotFound, read_thumbnail_jpeg, read_tile_jpeg, slide_info
+from .slides import (
+    SlideCache,
+    SlideNotFound,
+    read_associated_jpeg,
+    read_thumbnail_jpeg,
+    read_tile_jpeg,
+    slide_info,
+)
 from .storage import Storage, is_valid_slide_id
 from .tissue import detect_tissue
 
@@ -173,6 +182,21 @@ def get_thumbnail(
     size: int = Query(512, ge=32, le=2048),
 ) -> Response:
     data = read_thumbnail_jpeg(slide, size, request.app.state.settings.jpeg_quality)
+    return Response(data, media_type="image/jpeg", headers=TILE_CACHE_HEADERS)
+
+
+@router.get("/slides/{slide_id}/{kind}.jpg")
+def get_associated_image(
+    request: Request,
+    kind: Literal["label", "overview"],
+    slide: WsiDicom = Depends(get_slide),
+    size: int = Query(512, ge=32, le=2048),
+) -> Response:
+    """The slide's label or overview image; 404 if the scanner did not store one."""
+    try:
+        data = read_associated_jpeg(slide, kind, size, request.app.state.settings.jpeg_quality)
+    except WsiDicomNotFoundError:
+        raise HTTPException(404, f"Slide has no {kind} image") from None
     return Response(data, media_type="image/jpeg", headers=TILE_CACHE_HEADERS)
 
 

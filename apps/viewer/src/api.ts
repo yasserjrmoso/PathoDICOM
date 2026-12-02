@@ -95,4 +95,7 @@ export const api = {
   tileUrl: (id: string, level: number, x: number, y: number, icc: boolean) =>
     `${BASE}${slidePath(id)}/tiles/${level}/${x}/${y}.jpg${icc ? "?icc=true" : ""}`,
   thumbnailUrl: (id: string, size = 512) => `${BASE}${slidePath(id)}/thumbnail?size=${size}`,
+  /** photo of the glass slide's label (sticker) or of the whole glass, from the scanner */
+  associatedImageUrl: (id: string, kind: "label" | "overview", size = 512) =>
+    `${BASE}${slidePath(id)}/${kind}.jpg?size=${size}`,
 };

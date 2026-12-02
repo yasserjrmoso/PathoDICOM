@@ -179,3 +179,13 @@ def read_tile_jpeg(
 
 def read_thumbnail_jpeg(slide: WsiDicom, size: int, quality: int) -> bytes:
     return encode_image(slide.read_thumbnail((size, size)), quality)
+
+
+def read_associated_jpeg(slide: WsiDicom, kind: str, size: int, quality: int) -> bytes:
+    """Label (sticker on the glass) or overview (photo of the whole glass) as JPEG.
+
+    Raises WsiDicomNotFoundError if the slide has no such image.
+    """
+    image = slide.read_label() if kind == "label" else slide.read_overview()
+    image.thumbnail((size, size))  # shrink to fit size x size, keeping the aspect ratio
+    return encode_image(image, quality)
