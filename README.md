@@ -44,7 +44,7 @@ A web viewer for **DICOM whole-slide images** (WSIs).
 Requirements: Docker with Compose v2.23 or newer, and openssl.
 
 ```bash
-git clone <this repo> && cd PathoDICOM
+git clone https://github.com/yasserjrmoso/PathoDICOM.git && cd PathoDICOM
 ./start.sh
 ```
 
