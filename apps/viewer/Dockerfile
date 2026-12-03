@@ -11,7 +11,7 @@ RUN pnpm install --frozen-lockfile
 COPY apps/viewer apps/viewer
 RUN pnpm --filter viewer build
 
-FROM nginx:1.29-alpine
+FROM nginx:1.31-alpine
 COPY apps/viewer/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /repo/apps/viewer/dist /usr/share/nginx/html
 EXPOSE 443
