@@ -119,6 +119,7 @@ SeaweedFS (S3 API) ── s3://wsi/slides/<slide>/*.dcm
 
 | Endpoint | Returns |
 |---|---|
+| `GET /api/health` | `{"status": "ok"}`; no login needed (used by Docker's health check) |
 | `POST /api/login`, `POST /api/logout`, `GET /api/me` | Start / end a session, current user (everything else needs a session) |
 | `GET /api/slides` | Slide ids found in the bucket |
 | `GET /api/slides/{id}` | Size, pyramid levels, resolution (µm/px), scanner, ICC profile |
@@ -129,7 +130,9 @@ SeaweedFS (S3 API) ── s3://wsi/slides/<slide>/*.dcm
 | `POST /api/slides/{id}/explain` | `{x, y, width, height}` in level-0 px → `{text, model}` from the local vision model |
 | `GET` / `PUT /api/slides/{id}/annotations` | GeoJSON FeatureCollection |
 
-Interactive docs are at `/docs` on the tile server (http://localhost:8000/docs during development).
+Interactive docs: `/docs` on the tile server, reachable when it runs locally
+(http://localhost:8000/docs, see [Local development](#local-development-without-docker)); the Docker
+setup doesn't expose it.
 
 
 ## Local development (without Docker)
