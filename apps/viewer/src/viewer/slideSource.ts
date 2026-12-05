@@ -59,6 +59,7 @@ export function createSlideLayer(info: SlideInfo, projection: Projection): TileL
     projection,
     tileGrid,
     transition: 150,
+    // 
     interpolate: true,
   });
 

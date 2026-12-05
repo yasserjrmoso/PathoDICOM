@@ -14,3 +14,4 @@ __pycache__/
 *.pdf
 certs/
 *.egg-info/
+*.gif

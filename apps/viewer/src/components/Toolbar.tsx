@@ -72,7 +72,7 @@ export function Toolbar({
           label={detecting ? "Detecting…" : "Detect tissue"}
           title="Outline the tissue automatically (Otsu threshold); replaces the previous result"
           disabled={detecting}
-          onClick={onDetectTissue}
+          onClick={onDetectTissue} 
         />
         <CopyLinkButton />
       </div>
